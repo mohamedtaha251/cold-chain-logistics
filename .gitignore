@@ -1,6 +1,9 @@
 reference/
 youtube-course/
 .env
+__pycache__/
+*.py[cod]
+
 
   
 

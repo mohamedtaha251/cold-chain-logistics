@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cold-Chain Streamlit UI Cycle</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #121a30;
+      --surface-2: #192340;
+      --border: #2a3960;
+      --text: #e6edf7;
+      --muted: #93a4c3;
+      --accent: #38bdf8;
+      --accent-2: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --purple: #a78bfa;
+      --packet: #38bdf8;
+    }
+    [data-theme="light"] {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-2: #edf2f9;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-2: #059669;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --purple: #7c3aed;
+      --packet: #0284c7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+    }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: all 0.2s ease;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #06121f; border-color: var(--accent); }
+    button.danger-on { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .slider-wrap { display: flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--muted); margin-left: auto; }
+    .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+    .pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .pill.active { background: var(--accent); color: #06121f; border-color: var(--accent); font-weight: 700; }
+    .canvas-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      overflow-x: auto;
+    }
+    svg { width: 100%; min-width: 820px; height: auto; display: block; }
+    .edge {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 3;
+      stroke-dasharray: 8 6;
+      opacity: 0.65;
+      transition: stroke 0.25s, opacity 0.25s;
+    }
+    .edge.active {
+      stroke: var(--accent);
+      opacity: 1;
+      animation: dash 0.9s linear infinite;
+    }
+    .edge.error { stroke: var(--danger); opacity: 1; animation: dash 0.6s linear infinite; }
+    @keyframes dash { to { stroke-dashoffset: -28; } }
+    .node rect {
+      fill: var(--surface-2);
+      stroke: var(--border);
+      stroke-width: 2;
+      transition: all 0.25s ease;
+    }
+    .node.active rect {
+      stroke: var(--accent);
+      stroke-width: 3;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.45));
+    }
+    .node.error rect {
+      stroke: var(--danger);
+      stroke-width: 3;
+      filter: drop-shadow(0 0 10px rgba(248, 113, 113, 0.5));
+    }
+    .node text { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+    .node .sub { fill: var(--muted); font-size: 10.5px; font-weight: 500; }
+    .narrator {
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .narrator.error { border-left-color: var(--danger); }
+    .narrator h3 { margin: 0 0 6px; font-size: 1rem; }
+    .narrator p { margin: 0 0 8px; color: var(--muted); line-height: 1.45; font-size: 0.92rem; }
+    code.block {
+      display: block;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      color: var(--accent-2);
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Cold-Chain Streamlit UI &mdash; Full Execution Cycle</h1>
+        <div class="subtitle">From your Browser &rarr; Local Streamlit Server &rarr; LangGraph Agent &rarr; EC2 SQL Server, Qdrant &amp; Weather API</div>
+      </div>
+      <button id="themeBtn">Light Mode</button>
+    </header>
+
+    <div class="controls">
+      <button id="playBtn" class="primary">Play</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="stepBtn">Step &rarr;</button>
+      <button id="resetBtn">Reset</button>
+      <button id="failBtn">Failure Mode: OFF</button>
+      <div class="slider-wrap">
+        <label for="speed">Speed</label>
+        <input id="speed" type="range" min="0.5" max="2.5" step="0.25" value="1" />
+        <span id="speedVal">1x</span>
+      </div>
+    </div>
+
+    <div class="pills" id="pills"></div>
+
+    <div class="canvas-card">
+      <svg viewBox="0 0 960 360">
+        <!-- Edges -->
+        <path id="e0" class="edge" d="M 165 115 L 250 115" />
+        <path id="e1" class="edge" d="M 415 115 L 490 115" />
+        <path id="e2" class="edge" d="M 655 95 L 740 60" />
+        <path id="e3" class="edge" d="M 655 115 L 740 155" />
+        <path id="e4" class="edge" d="M 655 135 L 740 250" />
+        <path id="e5" class="edge" d="M 332 160 L 332 250 L 740 250" />
+        <path id="e6" class="edge" d="M 490 135 L 415 135" />
+        <path id="e7" class="edge" d="M 250 135 L 165 135" />
+
+        <!-- Group box for AWS EC2 -->
+        <rect x="720" y="18" width="222" height="288" rx="14" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="6 5" opacity="0.65" />
+        <text x="831" y="34" text-anchor="middle" fill="var(--warn)" font-size="11" font-weight="700">EXTERNAL SERVICES (EC2 + CLOUD)</text>
+
+        <!-- Nodes -->
+        <g id="n-browser" class="node" transform="translate(20,75)">
+          <rect width="145" height="80" rx="12" />
+          <text x="72" y="34" text-anchor="middle">Browser UI</text>
+          <text class="sub" x="72" y="53" text-anchor="middle">localhost:8501</text>
+        </g>
+
+        <g id="n-streamlit" class="node" transform="translate(250,75)">
+          <rect width="165" height="85" rx="12" />
+          <text x="82" y="30" text-anchor="middle">Streamlit Server</text>
+          <text class="sub" x="82" y="48" text-anchor="middle">src/ui.py (Python process)</text>
+          <text class="sub" x="82" y="66" text-anchor="middle">.streamlit/config.toml</text>
+        </g>
+
+        <g id="n-graph" class="node" transform="translate(490,75)">
+          <rect width="165" height="85" rx="12" />
+          <text x="82" y="30" text-anchor="middle">LangGraph Agent</text>
+          <text class="sub" x="82" y="48" text-anchor="middle">fde_agent.stream()</text>
+          <text class="sub" x="82" y="66" text-anchor="middle">reasoner &harr; tools</text>
+        </g>
+
+        <g id="n-qdrant" class="node" transform="translate(740,42)">
+          <rect width="182" height="62" rx="10" />
+          <text x="91" y="27" text-anchor="middle">Qdrant Vector DB</text>
+          <text class="sub" x="91" y="45" text-anchor="middle">search_compliance_sop()</text>
+        </g>
+
+        <g id="n-weather" class="node" transform="translate(740,128)">
+          <rect width="182" height="62" rx="10" />
+          <text x="91" y="27" text-anchor="middle">Open-Meteo API</text>
+          <text class="sub" x="91" y="45" text-anchor="middle">fetch_corridor_conditions()</text>
+        </g>
+
+        <g id="n-sql" class="node" transform="translate(740,214)">
+          <rect width="182" height="72" rx="10" />
+          <text x="91" y="26" text-anchor="middle">EC2 SQL Server</text>
+          <text class="sub" x="91" y="43" text-anchor="middle">VW_ACTIVE_FLEET (read)</text>
+          <text class="sub" x="91" y="59" text-anchor="middle">AgentAuditLog (append)</text>
+        </g>
+
+        <circle id="packet" r="8" cx="-20" cy="-20" fill="var(--packet)" />
+      </svg>
+    </div>
+
+    <div class="narrator" id="narrator">
+      <h3 id="stepTitle">Step 1</h3>
+      <p id="stepDesc"></p>
+      <code class="block" id="stepCode"></code>
+    </div>
+  </div>
+
+  <script>
+    const normalSteps = [
+      {
+        title: "1. Dispatcher sends prompt in Browser",
+        desc: "You open http://localhost:8501 in Chrome and type a question in Dispatch Console. Your browser only renders HTML/JS sent by Streamlit.",
+        code: "st.chat_input('Query fleet telemetry, corridor updates, or compliance thresholds...')",
+        nodes: ["n-browser"],
+        edges: ["e0"],
+        pos: [195, 115]
+      },
+      {
+        title: "2. Streamlit Server runs src/ui.py",
+        desc: "No new VM or Docker image is created! `.venv/bin/streamlit run src/ui.py` is just a local Python process that hosts the UI on port 8501 and reads `.streamlit/config.toml`.",
+        code: ".venv/bin/streamlit run src/ui.py  # fileWatcherType = 'none'",
+        nodes: ["n-streamlit"],
+        edges: ["e1"],
+        pos: [452, 115]
+      },
+      {
+        title: "3. LangGraph Reasoner decides tools",
+        desc: "ui.py streams updates from `fde_agent` using your unique UUID `thread_id` (and injects system_prompt.txt on turn 1).",
+        code: "fde_agent.stream({'messages': turn_messages}, config=thread_config, stream_mode='updates')",
+        nodes: ["n-graph"],
+        edges: ["e2", "e3", "e4"],
+        pos: [690, 115]
+      },
+      {
+        title: "4. Tools query EC2 SQL, Qdrant & Weather API",
+        desc: "The ToolNode calls EC2 SQL Server (telemetry view), Open-Meteo REST API (weather), and Qdrant (compliance SOPs using cached HuggingFace embeddings).",
+        code: "query_telemetry_db() | fetch_corridor_conditions() | search_compliance_sop()",
+        nodes: ["n-sql", "n-qdrant", "n-weather"],
+        edges: ["e2", "e3", "e4"],
+        pos: [740, 155]
+      },
+      {
+        title: "5. Audit trace logged silently to EC2 SQL",
+        desc: "For every reasoner tool call, reasoner_final text, and tool output, write_audit_log() inserts into FDE_VIEWS.AgentAuditLog using USR_FDE_RO.",
+        code: "INSERT INTO FDE_VIEWS.AgentAuditLog (SessionID, NodeExecuted, ToolName, Content) VALUES (...)",
+        nodes: ["n-streamlit", "n-sql"],
+        edges: ["e5"],
+        pos: [520, 250]
+      },
+      {
+        title: "6. Final report streamed back to Browser",
+        desc: "The reasoner synthesizes the Executive Summary, Telemetry Table, and Action Plan. Streamlit updates st.status, expandable tool traces, and chat history.",
+        code: "status.update(label='Incident Matrix Evaluation Complete', state='complete')",
+        nodes: ["n-graph", "n-streamlit", "n-browser"],
+        edges: ["e6", "e7"],
+        pos: [210, 135]
+      }
+    ];
+
+    const failureSteps = [
+      {
+        title: "FAILURE CASE: EC2 SQL Server is stopped",
+        desc: "Your UI still opens locally at localhost:8501! However, query_telemetry_db() returns a Database Error and write_audit_log() fails silently (prints to terminal instead of crashing).",
+        code: "Audit Log Failed (Silent): (pyodbc.OperationalError) Cannot connect to EC2 SQL_SERVER_HOST:1433",
+        nodes: ["n-streamlit", "n-sql"],
+        edges: ["e5"],
+        pos: [580, 250],
+        error: true
+      }
+    ];
+
+    let failMode = false;
+    let idx = 0;
+    let timer = null;
+    let speed = 1;
+
+    const pillsEl = document.getElementById("pills");
+    const narratorEl = document.getElementById("narrator");
+    const titleEl = document.getElementById("stepTitle");
+    const descEl = document.getElementById("stepDesc");
+    const codeEl = document.getElementById("stepCode");
+    const packetEl = document.getElementById("packet");
+
+    function steps() { return failMode ? failureSteps : normalSteps; }
+
+    function renderPills() {
+      pillsEl.innerHTML = "";
+      steps().forEach((s, i) => {
+        const b = document.createElement("button");
+        b.className = "pill" + (i === idx ? " active" : "");
+        b.textContent = s.title;
+        b.onclick = () => { idx = i; render(); };
+        pillsEl.appendChild(b);
+      });
+    }
+
+    function render() {
+      document.querySelectorAll(".node").forEach(n => n.classList.remove("active", "error"));
+      document.querySelectorAll(".edge").forEach(e => e.classList.remove("active", "error"));
+      const s = steps()[idx];
+      s.nodes.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add(s.error ? "error" : "active");
+      });
+      s.edges.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add(s.error ? "error" : "active");
+      });
+      packetEl.setAttribute("cx", s.pos[0]);
+      packetEl.setAttribute("cy", s.pos[1]);
+      packetEl.setAttribute("fill", s.error ? "var(--danger)" : "var(--packet)");
+      narratorEl.className = "narrator" + (s.error ? " error" : "");
+      titleEl.textContent = s.title;
+      descEl.textContent = s.desc;
+      codeEl.textContent = s.code;
+      renderPills();
+    }
+
+    function play() {
+      if (timer) return;
+      timer = setInterval(() => {
+        idx = (idx + 1) % steps().length;
+        render();
+      }, 2400 / speed);
+    }
+    function pause() { clearInterval(timer); timer = null; }
+
+    document.getElementById("playBtn").onclick = play;
+    document.getElementById("pauseBtn").onclick = pause;
+    document.getElementById("stepBtn").onclick = () => { pause(); idx = (idx + 1) % steps().length; render(); };
+    document.getElementById("resetBtn").onclick = () => { pause(); idx = 0; render(); };
+    document.getElementById("failBtn").onclick = (e) => {
+      pause();
+      failMode = !failMode;
+      idx = 0;
+      e.target.textContent = "Failure Mode: " + (failMode ? "ON" : "OFF");
+      e.target.classList.toggle("danger-on", failMode);
+      render();
+    };
+    document.getElementById("speed").oninput = (e) => {
+      speed = parseFloat(e.target.value);
+      document.getElementById("speedVal").textContent = speed + "x";
+      if (timer) { pause(); play(); }
+    };
+    document.getElementById("themeBtn").onclick = (e) => {
+      const root = document.documentElement;
+      const light = root.getAttribute("data-theme") === "light";
+      root.setAttribute("data-theme", light ? "dark" : "light");
+      e.target.textContent = light ? "Light Mode" : "Dark Mode";
+    };
+
+    render();
+    play();
+  </script>
+</body>
+</html>
