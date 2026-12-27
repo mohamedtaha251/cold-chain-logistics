@@ -40,9 +40,15 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           envs: DEPLOY_BRANCH
           script: |
+            set -e
             cd /home/ubuntu/cold-chain-logistics
             git fetch origin "$DEPLOY_BRANCH"
             git checkout "$DEPLOY_BRANCH"
             git pull origin "$DEPLOY_BRANCH"
             source venv/bin/activate
-            sudo systemctl restart streamlit
+            pip install -q -r requirements.txt "fastapi" "uvicorn[standard]"
+            cd frontend
+            npm ci
+            npm run build
+            sudo systemctl restart coldchain-api coldchain-web
+            sudo systemctl is-active --quiet coldchain-api coldchain-web
