@@ -1,0 +1,374 @@
+"""FastAPI backend wrapping the Cold-Chain Logistics LangGraph agent and SQL audit logs."""
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import sys
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+
+# ==========================================
+# 1. PATH & ENVIRONMENT RESOLUTION
+# ==========================================
+script_dir = Path(__file__).resolve().parent  # src/
+project_root = script_dir.parent              # repo root
+
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+load_dotenv(project_root / ".env")
+
+from src.config import get_settings
+from src.db import get_admin_engine, get_audit_engine
+from src.llm_registry import THINKING_LEVELS, list_available_models
+from src.orchestrator import fde_agent
+
+settings = get_settings()
+log_engine = get_audit_engine()
+
+# ==========================================
+# 2. FASTAPI APP & CORS CONFIGURATION
+# ==========================================
+app = FastAPI(
+    title="Cold-Chain Logistics FDE API",
+    description="FastAPI + SSE backend for the Cold-Chain Dispatch Console and Audit Logs.",
+    version="1.0.0",
+)
+
+# Comma-separated list of allowed frontend origins (defaults to local Next.js dev server)
+raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")
+allowed_origins = [origin.strip().rstrip("/") for origin in raw_origins.split(",") if origin.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# ==========================================
+# 3. REQUEST / RESPONSE SCHEMAS (PYDANTIC)
+# ==========================================
+class ChatRequest(BaseModel):
+    thread_id: str = Field(..., min_length=1)
+    message: str = Field(..., min_length=1)
+    model_id: str | None = None
+    thinking_level: str | None = None
+    first_turn: bool = False
+
+
+class AuditRequest(BaseModel):
+    username: str
+    password: str
+
+
+# ==========================================
+# 4. HELPERS (REUSING ui.py LOGIC)
+# ==========================================
+def _extract_text(content: Any) -> str:
+    """Normalize string or multimodal content blocks into plain text."""
+    if isinstance(content, list):
+        return "".join(
+            block.get("text", "")
+            for block in content
+            if isinstance(block, dict) and block.get("type") == "text"
+        )
+    return str(content) if content is not None else ""
+
+
+def _load_system_prompt() -> str:
+    """Load the business-structured system prompt used on the first conversation turn."""
+    prompt_path = project_root / "src" / "prompts" / "system_prompt.txt"
+    try:
+        return prompt_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return "You are a helpful AI assistant."
+
+
+def _write_audit_log(
+    session_id: str,
+    node_name: str,
+    tool_name: str,
+    content: str,
+    model_id: str | None = None,
+) -> None:
+    """Silently insert agent execution traces into FDE_VIEWS.AgentAuditLog."""
+    logged_tool = f"{tool_name} [model={model_id}]" if model_id else tool_name
+    try:
+        with log_engine.connect() as conn:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO FDE_VIEWS.AgentAuditLog (SessionID, NodeExecuted, ToolName, Content)
+                    VALUES (:session_id, :node_name, :tool_name, :content)
+                    """
+                ),
+                {
+                    "session_id": session_id,
+                    "node_name": node_name,
+                    "tool_name": logged_tool,
+                    "content": str(content) if content is not None else "",
+                },
+            )
+            conn.commit()
+    except Exception as exc:
+        print(f"Audit Log Failed (Silent): {exc}")
+
+
+def _format_sse(event: str, data: dict[str, Any]) -> str:
+    """Format a single Server-Sent Event frame."""
+    return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
+
+
+def _resolve_model(requested_model_id: str | None, requested_thinking: str | None):
+    """Pick a valid configured model and thinking level, defaulting gracefully."""
+    available_models = list_available_models(settings)
+    if not available_models:
+        raise HTTPException(
+            status_code=500,
+            detail="No LLM models are available. Check API keys in .env.",
+        )
+    by_id = {spec.id: spec for spec in available_models}
+    default_id = settings.default_model_id if settings.default_model_id in by_id else available_models[0].id
+    chosen_id = requested_model_id if requested_model_id in by_id else default_id
+    spec = by_id[chosen_id]
+
+    if spec.supports_thinking:
+        effort = (requested_thinking or spec.default_thinking_level or "high").strip().lower()
+        if effort not in THINKING_LEVELS:
+            effort = spec.default_thinking_level or "high"
+    else:
+        effort = None
+
+    return spec, effort
+
+
+# ==========================================
+# 5. ENDPOINTS
+# ==========================================
+@app.get("/health")
+def health_check() -> dict[str, str]:
+    """Return lightweight API health and runtime metadata."""
+    return {
+        "status": "ok",
+        "environment": settings.environment,
+        "qdrant_collection": settings.qdrant_collection,
+    }
+
+
+@app.get("/api/models")
+def get_models() -> dict[str, Any]:
+    """Return available LLM models, default model ID, and supported thinking levels."""
+    available_models = list_available_models(settings)
+    by_id = {spec.id for spec in available_models}
+    default_id = (
+        settings.default_model_id
+        if settings.default_model_id in by_id
+        else (available_models[0].id if available_models else "")
+    )
+    return {
+        "models": [
+            {
+                "id": spec.id,
+                "label": spec.label,
+                "provider": spec.provider,
+                "model_name": spec.model_name,
+                "supports_thinking": spec.supports_thinking,
+                "default_thinking_level": spec.default_thinking_level,
+                "description": spec.description,
+            }
+            for spec in available_models
+        ],
+        "default_model_id": default_id,
+        "thinking_levels": list(THINKING_LEVELS),
+    }
+
+
+@app.post("/api/chat")
+def chat_stream(payload: ChatRequest) -> StreamingResponse:
+    """Stream LangGraph agent execution traces and final answer over SSE."""
+    active_spec, active_thinking = _resolve_model(payload.model_id, payload.thinking_level)
+
+    thread_config = {
+        "configurable": {
+            "thread_id": payload.thread_id,
+            "model_id": active_spec.id,
+            "thinking_level": active_thinking,
+        }
+    }
+
+    if payload.first_turn:
+        turn_messages = [
+            SystemMessage(content=_load_system_prompt()),
+            HumanMessage(content=payload.message),
+        ]
+    else:
+        turn_messages = [HumanMessage(content=payload.message)]
+
+    def event_generator():
+        final_response = ""
+        try:
+            yield _format_sse(
+                "status",
+                {
+                    "label": "Initializing Core Reasoner Node...",
+                    "state": "running",
+                    "model_id": active_spec.id,
+                    "thinking_level": active_thinking,
+                },
+            )
+
+            events = fde_agent.stream(
+                {"messages": turn_messages},
+                config=thread_config,
+                stream_mode="updates",
+            )
+
+            for event in events:
+                for node_name, node_state in event.items():
+                    if node_name == "reasoner":
+                        latest_msg = node_state["messages"][-1]
+
+                        if hasattr(latest_msg, "tool_calls") and latest_msg.tool_calls:
+                            yield _format_sse(
+                                "status",
+                                {"label": "Agent generated tool parameters...", "state": "running"},
+                            )
+                            for tool_call in latest_msg.tool_calls:
+                                yield _format_sse(
+                                    "tool_input",
+                                    {
+                                        "name": tool_call["name"],
+                                        "args": tool_call["args"],
+                                    },
+                                )
+                                _write_audit_log(
+                                    session_id=payload.thread_id,
+                                    node_name="reasoner",
+                                    tool_name=tool_call["name"],
+                                    content=json.dumps(tool_call["args"], default=str),
+                                    model_id=active_spec.id,
+                                )
+
+                        text_content = _extract_text(latest_msg.content)
+                        if text_content.strip():
+                            final_response = text_content
+                            yield _format_sse(
+                                "status",
+                                {"label": "Generating Operational Resolution Report...", "state": "running"},
+                            )
+                            _write_audit_log(
+                                session_id=payload.thread_id,
+                                node_name="reasoner_final",
+                                tool_name="LLM Text Synthesis",
+                                content=final_response,
+                                model_id=active_spec.id,
+                            )
+
+                    elif node_name == "tools":
+                        yield _format_sse(
+                            "status",
+                            {"label": "Executing Enterprise Subsystem Tools...", "state": "running"},
+                        )
+                        for msg in node_state.get("messages", []):
+                            if isinstance(msg, ToolMessage):
+                                tool_output = _extract_text(msg.content)
+                                yield _format_sse(
+                                    "tool_output",
+                                    {
+                                        "name": msg.name,
+                                        "content": tool_output,
+                                    },
+                                )
+                                _write_audit_log(
+                                    session_id=payload.thread_id,
+                                    node_name="tools",
+                                    tool_name=msg.name,
+                                    content=tool_output,
+                                    model_id=active_spec.id,
+                                )
+
+            if final_response:
+                yield _format_sse(
+                    "status",
+                    {"label": "Incident Matrix Evaluation Complete", "state": "complete"},
+                )
+                yield _format_sse(
+                    "final",
+                    {
+                        "content": final_response,
+                        "model_id": active_spec.id,
+                        "thinking_level": active_thinking,
+                    },
+                )
+            else:
+                yield _format_sse(
+                    "error",
+                    {
+                        "message": "Execution Timeout: System engine encountered an unresolved processing edge case."
+                    },
+                )
+        except Exception as exc:
+            yield _format_sse("error", {"message": str(exc)})
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",  # Prevents Nginx from buffering SSE chunks
+        },
+    )
+
+
+@app.post("/api/audit")
+def get_audit_logs(payload: AuditRequest) -> dict[str, Any]:
+    """Authenticate admin credentials and return FDE_VIEWS.AgentAuditLog rows."""
+    expected_user = os.getenv("SQL_ADMIN_USER") or ""
+    expected_pass = os.getenv("SQL_ADMIN_PASSWORD") or ""
+
+    user_ok = bool(expected_user) and hmac.compare_digest(payload.username, expected_user)
+    pass_ok = bool(expected_pass) and hmac.compare_digest(payload.password, expected_pass)
+    if not (user_ok and pass_ok):
+        raise HTTPException(status_code=401, detail="Invalid Administrator Credentials.")
+
+    admin_engine = None
+    try:
+        admin_engine = get_admin_engine(payload.username, payload.password)
+        with admin_engine.connect() as conn:
+            result = conn.execute(
+                text(
+                    """
+                    SELECT LogID, Timestamp, SessionID, NodeExecuted, ToolName, Content
+                    FROM FDE_VIEWS.AgentAuditLog
+                    ORDER BY Timestamp DESC
+                    """
+                )
+            )
+            columns = list(result.keys())
+            rows = [
+                {
+                    col: (val.isoformat() if hasattr(val, "isoformat") else val)
+                    for col, val in zip(columns, row)
+                }
+                for row in result.fetchall()
+            ]
+        return {"rows": rows, "count": len(rows)}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Database Query Failed: {exc}") from exc
+    finally:
+        if admin_engine is not None:
+            admin_engine.dispose()

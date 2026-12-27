@@ -1,0 +1,160 @@
+/** Typed API client for communicating with the FastAPI backend. */
+
+import type {
+  AuditResponse,
+  ChatRequestPayload,
+  HealthResponse,
+  ModelsResponse,
+} from "./types";
+
+// Only public backend URL is exposed to the browser; all secrets stay in FastAPI.
+const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000"
+).replace(/\/$/, "");
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export async function fetchHealth(): Promise<HealthResponse> {
+  const res = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
+  if (!res.ok) {
+    throw new ApiError(res.status, `Health check failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function fetchModels(): Promise<ModelsResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/models`, { cache: "no-store" });
+  if (!res.ok) {
+    throw new ApiError(res.status, `Failed to load models (${res.status})`);
+  }
+  return res.json();
+}
+
+export async function fetchAuditLogs(
+  username: string,
+  password: string
+): Promise<AuditResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/audit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // Keep default status message
+    }
+    throw new ApiError(res.status, detail);
+  }
+  return res.json();
+}
+
+export interface StreamHandlers {
+  onStatus?: (data: { label: string; state: string }) => void;
+  onToolInput?: (data: { name: string; args: Record<string, unknown> }) => void;
+  onToolOutput?: (data: { name: string; content: string }) => void;
+  onFinal?: (data: { content: string; model_id: string; thinking_level: string | null }) => void;
+  onError?: (data: { message: string }) => void;
+}
+
+/** Stream Server-Sent Events (SSE) from POST /api/chat using fetch + ReadableStream. */
+export async function streamChat(
+  payload: ChatRequestPayload,
+  handlers: StreamHandlers,
+  signal?: AbortSignal
+): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/chat`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    body: JSON.stringify(payload),
+    signal,
+  });
+
+  if (!res.ok) {
+    let detail = `Chat request failed (${res.status})`;
+    try {
+      const body = (await res.json()) as { detail?: string };
+      if (body.detail) detail = body.detail;
+    } catch {
+      // Keep default status message
+    }
+    throw new ApiError(res.status, detail);
+  }
+
+  if (!res.body) {
+    throw new ApiError(500, "Response stream is unavailable.");
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  const dispatchFrame = (frame: string) => {
+    const lines = frame.split(/\r?\n/);
+    let eventName = "message";
+    const dataLines: string[] = [];
+
+    for (const line of lines) {
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith("data:")) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+
+    if (dataLines.length === 0) return;
+    const rawData = dataLines.join("\n");
+    const parsed = JSON.parse(rawData);
+
+    switch (eventName) {
+      case "status":
+        handlers.onStatus?.(parsed);
+        break;
+      case "tool_input":
+        handlers.onToolInput?.(parsed);
+        break;
+      case "tool_output":
+        handlers.onToolOutput?.(parsed);
+        break;
+      case "final":
+        handlers.onFinal?.(parsed);
+        break;
+      case "error":
+        handlers.onError?.(parsed);
+        break;
+      default:
+        break;
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split(/\r?\n\r?\n/);
+    buffer = frames.pop() ?? "";
+
+    for (const frame of frames) {
+      if (frame.trim()) dispatchFrame(frame);
+    }
+  }
+
+  if (buffer.trim()) {
+    dispatchFrame(buffer);
+  }
+}

@@ -1,0 +1,59 @@
+/** Shared TypeScript interfaces matching the FastAPI backend responses. */
+
+export type ThinkingLevel = "low" | "medium" | "high" | "xhigh";
+
+export interface HealthResponse {
+  status: string;
+  environment: string;
+  qdrant_collection: string;
+}
+
+export interface ModelSpec {
+  id: string;
+  label: string;
+  provider: string;
+  model_name: string;
+  supports_thinking: boolean;
+  default_thinking_level: ThinkingLevel | null;
+  description: string;
+}
+
+export interface ModelsResponse {
+  models: ModelSpec[];
+  default_model_id: string;
+  thinking_levels: ThinkingLevel[];
+}
+
+export type ToolTrace =
+  | { type: "tool_input"; name: string; args: Record<string, unknown> }
+  | { type: "tool_output"; name: string; content: string };
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  traces?: ToolTrace[];
+  error?: string;
+}
+
+export interface ChatRequestPayload {
+  thread_id: string;
+  message: string;
+  model_id: string | null;
+  thinking_level: ThinkingLevel | null;
+  first_turn: boolean;
+}
+
+export interface AuditRow {
+  LogID: number;
+  Timestamp: string;
+  SessionID: string;
+  NodeExecuted: string;
+  ToolName: string;
+  Content: string;
+}
+
+export interface AuditResponse {
+  rows: AuditRow[];
+  count: number;
+}

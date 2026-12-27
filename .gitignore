@@ -4,6 +4,9 @@ youtube-course/
 __pycache__/
 *.py[cod]
 local/
+frontend/node_modules/
+frontend/.next/
+frontend/.env.local
 
 
   
