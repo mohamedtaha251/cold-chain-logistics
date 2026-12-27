@@ -20,4 +20,4 @@
 
 - Whenever the user sends a bare IPv4 address (e.g., `51.20.191.68`), treat it as the new public IP generated after restarting/reconnecting their EC2 instance.
 - Immediately update `.env` with the new IP (`SQL_SERVER_HOST=<ip>` and `QDRANT_URL=http://<ip>:6333`) and report any other workspace references that still hold the old IP (never commit `.env`).
-- Current saved EC2 IP: `16.171.193.168` (updated in `.env`).
+- Current saved EC2 IP: `16.16.11.221` (Elastic IP, updated in `.env`).
