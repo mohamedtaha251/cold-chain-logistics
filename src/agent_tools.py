@@ -1,9 +1,10 @@
 import os
-import urllib
 import requests
 from pathlib import Path
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
+
+from src.db import get_ro_engine
 
 from langchain_core.tools import tool
 from langchain_openai import OpenAIEmbeddings
@@ -94,18 +95,7 @@ def query_telemetry_db(sql_query: str) -> str:
     Risk_Classification, Delay_Probability, Port_Congestion_Level, Route_Risk_Index.
     Always write standard T-SQL queries.
     """
-    connection_string = (
-        f"DRIVER={{ODBC Driver 18 for SQL Server}};"
-        f"SERVER={db_host},{db_port};"
-        f"DATABASE=master;"
-        f"UID={db_user};"
-        f"PWD={db_password};"
-        f"Encrypt=no;"
-        f"TrustServerCertificate=yes;"
-    )
-
-    params = urllib.parse.quote_plus(connection_string)
-    engine = create_engine(f"mssql+pyodbc:///?odbc_connect={params}")
+    engine = get_ro_engine()
 
     try:
         if not sql_query.strip().upper().startswith("SELECT"):

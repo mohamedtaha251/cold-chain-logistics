@@ -2,12 +2,11 @@ import os
 import sys
 import uuid
 import json
-import urllib.parse
 from pathlib import Path
 from dotenv import load_dotenv
 import streamlit as st
 import pandas as pd
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
 # ==========================================
@@ -21,28 +20,13 @@ if str(project_root) not in sys.path:
 
 load_dotenv(project_root / ".env")
 
+from src.db import get_admin_engine, get_audit_engine
 from src.orchestrator import fde_agent
 
 # ==========================================
-# 2. SQL CREDENTIALS MAPPING FROM .ENV
+# 2. POOLED AUDIT DB ENGINE
 # ==========================================
-db_host = os.getenv("SQL_SERVER_HOST", "localhost")
-db_port = os.getenv("SQL_SERVER_PORT", "1433")
-db_user = os.getenv("SQL_AGENT_USER", "USR_FDE_RO")
-db_password = os.getenv("SQL_AGENT_PASSWORD")
-
-connection_string = (
-    "DRIVER={ODBC Driver 18 for SQL Server};"
-    f"SERVER={db_host},{db_port};"
-    "DATABASE=master;"
-    f"UID={db_user};"
-    f"PWD={db_password};"
-    "Encrypt=no;"
-    "TrustServerCertificate=yes;"
-)
-
-log_params = urllib.parse.quote_plus(connection_string)
-log_engine = create_engine(f"mssql+pyodbc:///?odbc_connect={log_params}")
+log_engine = get_audit_engine()
 
 
 def _extract_text(content) -> str:
@@ -300,17 +284,9 @@ elif app_mode == "🛡️ Security & Audit Logs":
             and input_user == expected_admin_user
             and input_pass == expected_admin_pass
         ):
+            admin_engine = None
             try:
-                admin_params = urllib.parse.quote_plus(
-                    "DRIVER={ODBC Driver 18 for SQL Server};"
-                    f"SERVER={db_host},{db_port};"
-                    "DATABASE=master;"
-                    f"UID={input_user};"
-                    f"PWD={input_pass};"
-                    "Encrypt=no;"
-                    "TrustServerCertificate=yes;"
-                )
-                admin_engine = create_engine(f"mssql+pyodbc:///?odbc_connect={admin_params}")
+                admin_engine = get_admin_engine(input_user, input_pass)
 
                 with admin_engine.connect() as conn:
                     query = """
@@ -344,5 +320,8 @@ elif app_mode == "🛡️ Security & Audit Logs":
 
             except Exception as e:
                 st.error(f"Database Query Failed: {e}")
+            finally:
+                if admin_engine is not None:
+                    admin_engine.dispose()
         else:
             st.error("❌ Invalid Administrator Credentials.")
