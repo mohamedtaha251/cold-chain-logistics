@@ -1,7 +1,5 @@
-import os
 import sys
 from pathlib import Path
-from dotenv import load_dotenv
 from typing import Annotated, TypedDict
 
 from langchain_core.messages import BaseMessage, SystemMessage
@@ -20,8 +18,7 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from src.agent_tools import query_telemetry_db, fetch_corridor_conditions, search_compliance_sop
-
-load_dotenv(project_root / ".env")
+from src.config import Settings, get_settings
 
 
 class AgentState(TypedDict):
@@ -31,39 +28,37 @@ class AgentState(TypedDict):
 # ==========================================
 # 2. FACTORY INITIALIZATION: AGENT REASONER LLM
 # ==========================================
-AGENT_LLM_SETTING = os.getenv("Agent_llm", "OLLAMA").strip().upper()
+def build_llm(cfg: Settings):
+    """Build a deterministic, timeout-bounded LLM client from validated Settings."""
+    if cfg.agent_llm == "GEMINI":
+        print("Brain Mode: Utilizing Cloud Gemini Reasoner (gemini-3.5-flash-lite)...")
+        from langchain_google_genai import ChatGoogleGenerativeAI
+        assert cfg.gemini_api_key is not None
+        return ChatGoogleGenerativeAI(
+            model="gemini-3.5-flash-lite",
+            google_api_key=cfg.gemini_api_key.get_secret_value(),
+            temperature=0,
+            timeout=cfg.llm_timeout_seconds,
+            max_retries=cfg.llm_max_retries,
+        )
 
-if AGENT_LLM_SETTING == "GEMINI":
-    print("Brain Mode: Utilizing Cloud Gemini Reasoner (gemini-3.5-flash-lite)...")
-    from langchain_google_genai import ChatGoogleGenerativeAI
-    gemini_api_key = os.getenv("GEMINI_API_KEY")
-    if not gemini_api_key:
-        raise ValueError("CRITICAL: Ensure GEMINI_API_KEY is present in your active .env profile.")
-    llm = ChatGoogleGenerativeAI(
-        model="gemini-3.5-flash-lite",
-        google_api_key=gemini_api_key,
-    )
+    if cfg.agent_llm == "OPENAI":
+        print("Brain Mode: Utilizing Cloud OpenAI Reasoner (gpt-4o)...")
+        from langchain_openai import ChatOpenAI
+        assert cfg.openai_api_key is not None
+        return ChatOpenAI(
+            model="gpt-4o",
+            api_key=cfg.openai_api_key.get_secret_value(),
+            temperature=0,
+            timeout=cfg.llm_timeout_seconds,
+            max_retries=cfg.llm_max_retries,
+        )
 
-elif AGENT_LLM_SETTING == "OPENAI":
-    print("Brain Mode: Utilizing Cloud OpenAI Reasoner (gpt-4o)...")
-    from langchain_openai import ChatOpenAI
-    llm = ChatOpenAI(model="gpt-4o", temperature=0)
+    raise ValueError(f"Unsupported AGENT_LLM provider: {cfg.agent_llm}")
 
-elif AGENT_LLM_SETTING == "DEEPSEEK":
-    print("Brain Mode: Utilizing Flagship DeepSeek Cloud Reasoner (deepseek-v4-flash)...")
-    from langchain_openai import ChatOpenAI
-    llm = ChatOpenAI(
-        model="deepseek-v4-flash",
-        temperature=0,
-        openai_api_key=os.getenv("DEEPSEEK_API_KEY"),
-        base_url="https://api.deepseek.com",
-        max_tokens=2048,
-    )
 
-else:  # FALLBACK / DEFAULT RUNNER MODE
-    print("Brain Mode: Local Fallback Activated. Binding Local Ollama (qwen2.5:7b)...")
-    from langchain_community.chat_models import ChatOllama
-    llm = ChatOllama(model="qwen2.5:7b", temperature=0, num_predict=1024)
+settings = get_settings()
+llm = build_llm(settings)
 
 fde_tools = [query_telemetry_db, fetch_corridor_conditions, search_compliance_sop]
 llm_with_tools = llm.bind_tools(fde_tools)
@@ -95,7 +90,7 @@ fde_agent = graph_builder.compile(checkpointer=MemorySaver())
 if __name__ == "__main__":
     print("\n" + "=" * 55)
     print("FDE Supply Chain Orchestrator State Machine Online")
-    print(f"   Configured Execution: [LLM: {AGENT_LLM_SETTING}] -> [Embeddings: {os.getenv('Embeddings_model', 'LOCAL')}]")
+    print(f"   Configured Execution: [LLM: {settings.agent_llm}] -> [Embeddings: {settings.embeddings_model}]")
     print("=" * 55 + "\n")
 
     # Load the business-structured system prompt from the external file
