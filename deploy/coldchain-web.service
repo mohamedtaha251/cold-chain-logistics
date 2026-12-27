@@ -1,0 +1,15 @@
+[Unit]
+Description=Cold-Chain Logistics Next.js Frontend
+After=network.target coldchain-api.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/cold-chain-logistics/frontend
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm run start -- --hostname 127.0.0.1 --port 3000
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
