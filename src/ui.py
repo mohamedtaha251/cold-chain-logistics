@@ -156,7 +156,7 @@ with st.sidebar:
 # ==========================================
 if app_mode == "🧊 Dispatch Console":
     st.title("Cold-Chain Incident Control Dashboard")
-    st.caption("Production Data Engineering Pipeline • Real-Time Decision Optimization Platform")
+    st.caption("Production Data Engineering Pipeline • Real-Time Decision Optimization Platform • CI/CD Live")
 
     for entry in st.session_state.ui_messages:
         with st.chat_message(entry["role"], avatar="👤" if entry["role"] == "user" else "🤖"):
