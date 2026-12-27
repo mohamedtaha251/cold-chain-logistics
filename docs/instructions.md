@@ -1,208 +1,153 @@
-# Phase 0
+# Cold-Chain Logistics — Setup & Operations Guide
 
-## Ingesting data
+> **Security Notice:** Never commit real passwords or API keys. Keep secrets strictly in `.env` (gitignored) and rotate any demo credentials before exposing services. See [SECURITY_RUNBOOK.md](SECURITY_RUNBOOK.md) for required manual security actions.
 
-- Download the dataset from 'data\source\data.txt'
-- Create and EC2 instance > docker container > mcr.microsoft.com/mssql/server:2022-latest
-- Spin up the Legacy MSSQL Server
-```
-docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=FdeEnterprisePass123!" -p 1433:1433 --name legacy-mssql -d mcr.microsoft.com/mssql/server:2022-latest
+## Phase 0 — Ingesting Fleet Telemetry Data
 
-# or multi-line in windows 
-docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=FdeEnterprisePass123!" ^
-   -p 1433:1433 --name legacy-mssql ^
-   -d mcr.microsoft.com/mssql/server:2022-latest
+- Download the dataset listed in `data/source/data.txt`.
+- Create an EC2 instance (or local Docker host) and run SQL Server 2022 (`mcr.microsoft.com/mssql/server:2022-latest`).
+- Set `MSSQL_SA_PASSWORD` from a shell variable (never hardcode it in scripts or docs):
 
-# or multi-line unix
-docker run -e "ACCEPT_EULA=Y" -e "MSSQL_SA_PASSWORD=FdeEnterprisePass123!" \
-   -p 1433:1433 --name legacy-mssql \
-   -d mcr.microsoft.com/mssql/server:2022-latest
+```bash
+export MSSQL_SA_PASSWORD="<YOUR_STRONG_SQL_ADMIN_PASSWORD>"
 
-# or multi-line with volume inside EC2
+# Linux / macOS / EC2 with persistent volume
 docker run -v mssql_data:/var/opt/mssql \
   -e "ACCEPT_EULA=Y" \
-  -e "MSSQL_SA_PASSWORD=FdeEnterprisePass123!" \
-  -p 1433:1433 \
-  --name legacy-mssql \
-  -d mcr.microsoft.com/mssql/server:2022-latest
-
-```
-- install the req > pip install -r requirements.txt
-
-- python scripts\ingest_legacy_data.py
-
-## Connecting to the data 
-
-We need to query the database
-- Download : https://github.com/microsoft/azuredatastudio
-   - https://learn.microsoft.com/en-us/previous-versions/azure-data-studio/download-azure-data-studio?tabs=win-install%2Cwin-user-install%2Credhat-install%2Cwindows-uninstall%2Credhat-uninstall
-- The recommendation is to use VS code extension : "SQL Server (mssql)" by microsoft
-   - Click on icon that looks like server or refrigarator, not the one with cylinder 
-   - Add connection
-   - Fill the below :
-   ```
-   Profile Name: legacy-mssql
-   Server name*: localhost
-   Port: 1433
-   Trust server certificate: 🟩 Check this box / turn it ON (Crucial for Docker)
-   Authentication type*: SQL Login
-   User name*: sa
-   Password*: FdeEnterprisePass123!
-   Save Password: 🟩 Check this box
-   Database name: Type master (or leave it on "Select a database")
-   Encrypt: ⚠️ Change this from Mandatory to Optional (or False)
-   ```
-
-- CTRL + N
-- SQL
-- SELECT COUNT(*) AS total_rows FROM dbo.TBL_SC_FLEET_HIST_RAW;
-
-## instruction for Ec2 instance > datbase
-- Instance type : c7i-flex.large
-- storage : 30 gb
-- ubuntu (linux)
-- Security group > attach the security while creating ec2 instance
-- Launch instance
-- SSH using .pem file from your system
-- install the docker
-- 
-```
-docker run -v mssql_data:/var/opt/mssql \
-  -e "ACCEPT_EULA=Y" \
-  -e "MSSQL_SA_PASSWORD=FdeEnterprisePass123!" \
-  -p 1433:1433 \
+  -e "MSSQL_SA_PASSWORD=${MSSQL_SA_PASSWORD}" \
+  -p 127.0.0.1:1433:1433 \
   --name legacy-mssql \
   -d mcr.microsoft.com/mssql/server:2022-latest
 ```
-- copy the ip address of the ec2 (public)
 
-# Phase 1
+- Install dependencies and load the legacy CSV data:
 
-## SOP Ingestion
-
-- https://app.pinecone.io/ > get api key
-- Use it in .env
-- run python scripts\ingest_sop_pinecone.py
-
-# Phase 2
-
-## Data Security
-
-- Click on file : scripts\setup_security_and_view.sql
-- VS-code will show you Start button directly on top else run like we were running the commands previously.
-- Once done, create a new connection now with Agent-Profile
-```
-* Profile Name: agent-fde-ro
-* Connection Group: Leave it on <Default>
-* Input type: Select Parameters (Do not click "Load from Connection String", "Browse Azure", or "Browse Fabric")
-* Server name*: localhost
-* Port: 1433
-* Trust server certificate: 🟩 Check this box / Turn it ON
-* Authentication type*: SQL Login
-* User name*: USR_FDE_RO
-* Password*: AgentPassword2026!
-* Save Password: 🟩 Check this box / Turn it ON
-* Database name: Type master (or click "Select a database" and select master)
-* Encrypt: Change this from Mandatory to Optional (or False)
+```bash
+pip install -r requirements.txt
+python scripts/ingest_legacy_data.py
 ```
 
-Connect and test below commands :
+## Connecting to SQL Server
+
+- Recommended VS Code extension: **SQL Server (mssql)** by Microsoft (Azure Data Studio is also compatible).
+- Connection parameters (use SSH tunneling / private VPC instead of public port `1433`):
+  - **Profile Name:** `legacy-mssql`
+  - **Server name:** `localhost` (or EC2 private IP via tunnel)
+  - **Port:** `1433`
+  - **Authentication type:** `SQL Login`
+  - **User name:** `sa`
+  - **Password:** `<YOUR_SQL_ADMIN_PASSWORD>` (from `.env` `SQL_ADMIN_PASSWORD`)
+  - **Database name:** `master` (migrated to `ColdChainOps` in Step 11)
+  - **Encrypt:** `Optional` for local Docker dev; `Mandatory` in production
+  - **Trust server certificate:** `ON` for local self-signed Docker cert only
+
+Verify row count:
+
+```sql
+SELECT COUNT(*) AS total_rows FROM dbo.TBL_SC_FLEET_HIST_RAW;
 ```
--- TEST 1: This SHOULD work perfectly (Access to clean view)
+
+## EC2 Host Baseline
+
+- Instance type: `c7i-flex.large` (Ubuntu Linux, 30 GB EBS).
+- Attach a restrictive Security Group (see [SECURITY_RUNBOOK.md](SECURITY_RUNBOOK.md) — do **not** leave `1433` or `6333` open to `0.0.0.0/0`).
+- SSH using your `.pem` key, install Docker, and run the container command above.
+
+## Phase 1 — SOP Vector Ingestion (Qdrant)
+
+- Start or connect to your **Qdrant** instance and configure `.env`:
+  - `QDRANT_URL=http://<qdrant-host>:6333`
+  - `QDRANT_API_KEY=<YOUR_QDRANT_API_KEY>` (if auth is enabled)
+  - `QDRANT_COLLECTION=cold-chain-sops`
+- Run the SOP ingestion script:
+
+```bash
+python scripts/ingest_sop_qdrant.py
+```
+
+## Phase 2 — Least-Privilege Data Security
+
+- Execute `scripts/setup_security_and_view.sql` as admin.
+- Test the read-only agent profile:
+  - **Profile Name:** `agent-fde-ro`
+  - **User name:** `USR_FDE_RO`
+  - **Password:** `<YOUR_SQL_AGENT_PASSWORD>` (from `.env` `SQL_AGENT_PASSWORD`)
+  - **Database name:** `master`
+
+```sql
+-- TEST 1: SHOULD succeed (access to clean view only)
 SELECT TOP 5 * FROM FDE_VIEWS.VW_ACTIVE_FLEET;
 
--- TEST 2: This SHOULD fail instantly (Access to raw legacy table is DENIED)
+-- TEST 2: SHOULD fail immediately (raw legacy table is DENIED)
 SELECT TOP 5 * FROM dbo.TBL_SC_FLEET_HIST_RAW;
 ```
 
-## Phase 3
+## Phase 3 — Agent Tooling & Smoke Prompts
 
-run src\agent_tools.py
-run src\orchestrator.py
-
-Step-1 : Pass below in the dispatcher >
-- Question-1 (The "Domino Effect" Test)
-```
-Find any active shipments near Los Angeles (Latitude ~33.8, Longitude ~-118.1). Check the local weather there, and tell me if the current cargo temperature violates the SOP for fresh perishables.
+```bash
+python src/agent_tools.py
+python src/orchestrator.py
 ```
 
-- Question-2 (The "Restraint" Test (No-Tool Routing))
-```
-I'm a new dispatcher on the night shift. Can you quickly explain the difference between a Tier 1 and Tier 2 escalation?
-```
+- **Question 1 (Domino Effect Test):**
+  > Find any active shipments near Los Angeles (Latitude ~33.8, Longitude ~-118.1). Check the local weather there, and tell me if the current cargo temperature violates the SOP for fresh perishables.
+- **Question 2 (Restraint / No-Tool Routing Test):**
+  > I'm a new dispatcher on the night shift. Can you quickly explain the difference between a Tier 1 and Tier 2 escalation?
 
+## Phase 4 — Audit Log Table
 
-## Phase 4
-Go to VS-code > CTRL + N > 'click on plain-text' and use 'sql'
+Run `scripts/setup_audit_log.sql` as admin to create `FDE_VIEWS.AgentAuditLog`.
 
-Select the su user and write below :
+> **Note:** Audit write permissions are being split from `USR_FDE_RO` into a dedicated `INSERT`-only `USR_FDE_AUDIT_WRITER` login in Step 8 so prompt injection can never forge audit rows.
 
-CREATE TABLE FDE_VIEWS.AgentAuditLog (
-    LogID INT IDENTITY(1,1) PRIMARY KEY,
-    Timestamp DATETIME DEFAULT GETDATE(),
-    SessionID VARCHAR(50),
-    NodeExecuted VARCHAR(50),
-    ToolName VARCHAR(100),
-    Content NVARCHAR(MAX) -- NVARCHAR to safely handle JSON strings and large LLM outputs
-);
+## Phase 5 — Streamlit Dispatch Console
 
--- Grant the agent user permission to write only to this specific table
-```
-GRANT INSERT ON FDE_VIEWS.AgentAuditLog TO USR_FDE_RO;
+```bash
+streamlit run src/ui.py
 ```
 
-## Phase 5
-streamlit run src\ui.py
+## Phase 6 — EC2 Deployment (systemd)
 
-## Phase 6
-- Deployment
-```
+```bash
 sudo apt update && sudo apt install -y python3-pip python3-venv git
 cd /home/ubuntu
-git clone https://github.com/nimowhyca/cold-chain-logistics-FDE-Project.git
-cd cold-chain-logistics-FDE-Project
-python3 -m venv venv
-source venv/bin/activate
+git clone <YOUR_REPO_URL> cold-chain-logistics
+cd cold-chain-logistics
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 streamlit run src/ui.py
 ```
 
-1. Add the Microsoft GPG repository key
+Install Microsoft ODBC Driver 18 for SQL Server:
+
+```bash
 curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
-
-2. Add the Microsoft SQL Server Ubuntu repository
 curl -fsSL https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
-
-3. Update apt and install the driver (Accepting the EULA)
 sudo apt-get update
-sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
-
-4. Install the unixODBC development headers
-sudo apt-get install -y unixodbc-dev
-
-5. Create the systemd service file
-```
-sudo nano /etc/systemd/system/streamlit.service
+sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
 ```
 
-6. Paste the configuration
-```
+Create `/etc/systemd/system/streamlit.service`:
+
+```ini
 [Unit]
 Description=Streamlit Cold-Chain Dispatch Console
 After=network.target
 
 [Service]
 User=ubuntu
-WorkingDirectory=/home/ubuntu/cold-chain-logistics-FDE-Project
-ExecStart=/home/ubuntu/cold-chain-logistics-FDE-Project/venv/bin/streamlit run src/ui.py --server.port=8501 --server.address=0.0.0.0
+WorkingDirectory=/home/ubuntu/cold-chain-logistics
+ExecStart=/home/ubuntu/cold-chain-logistics/.venv/bin/streamlit run src/ui.py --server.port=8501 --server.address=127.0.0.1
 Restart=always
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-7. Register and start the service
-```
+Enable and start the service:
+
+```bash
 sudo systemctl daemon-reload
 sudo systemctl enable streamlit
 sudo systemctl start streamlit
