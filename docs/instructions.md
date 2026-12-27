@@ -100,23 +100,29 @@ Run `scripts/setup_audit_log.sql` as admin to create `FDE_VIEWS.AgentAuditLog`.
 
 > **Note:** Audit write permissions are being split from `USR_FDE_RO` into a dedicated `INSERT`-only `USR_FDE_AUDIT_WRITER` login in Step 8 so prompt injection can never forge audit rows.
 
-## Phase 5 — Streamlit Dispatch Console
+## Phase 5 — FastAPI Backend & Next.js Frontend
+
+Run locally:
 
 ```bash
-streamlit run src/ui.py
+# Backend API (port 8000)
+uvicorn src.api:app --host 127.0.0.1 --port 8000 --reload
+
+# Frontend Web UI (port 3000)
+cd frontend && npm run dev
 ```
 
-## Phase 6 — EC2 Deployment (systemd)
+## Phase 6 — EC2 Production Deployment (systemd + Nginx)
 
 ```bash
-sudo apt update && sudo apt install -y python3-pip python3-venv git
+sudo apt update && sudo apt install -y python3-pip python3-venv git nginx
 cd /home/ubuntu
 git clone <YOUR_REPO_URL> cold-chain-logistics
 cd cold-chain-logistics
-python3 -m venv .venv
-source .venv/bin/activate
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
-streamlit run src/ui.py
+cd frontend && npm ci && npm run build
 ```
 
 Install Microsoft ODBC Driver 18 for SQL Server:
@@ -128,27 +134,13 @@ sudo apt-get update
 sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
 ```
 
-Create `/etc/systemd/system/streamlit.service`:
-
-```ini
-[Unit]
-Description=Streamlit Cold-Chain Dispatch Console
-After=network.target
-
-[Service]
-User=ubuntu
-WorkingDirectory=/home/ubuntu/cold-chain-logistics
-ExecStart=/home/ubuntu/cold-chain-logistics/.venv/bin/streamlit run src/ui.py --server.port=8501 --server.address=127.0.0.1
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Enable and start the service:
+Install and enable the production unit files and Nginx config from `deploy/`:
 
 ```bash
+sudo cp deploy/coldchain-api.service deploy/coldchain-web.service /etc/systemd/system/
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/coldchain
+sudo ln -sf /etc/nginx/sites-available/coldchain /etc/nginx/sites-enabled/coldchain
 sudo systemctl daemon-reload
-sudo systemctl enable streamlit
-sudo systemctl start streamlit
+sudo systemctl enable --now coldchain-api coldchain-web
+sudo nginx -t && sudo systemctl reload nginx
 ```

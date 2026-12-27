@@ -24,24 +24,6 @@ QDRANT_API_KEY = os.getenv("QDRANT_API_KEY") or None
 BASE_COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "cold-chain-sops").strip()
 
 
-def get_cached_huggingface_embeddings(model_name: str):
-    """
-    Loads and locks the HuggingFace model weights into the machine's global RAM.
-    If called again during any subsequent script rerun, it returns instantly.
-    """
-    import streamlit as st
-
-    @st.cache_resource(show_spinner=False)
-    def _load_model(name: str):
-        print(f"MEMORY SEED: Permanently caching local model [{name}] in global RAM...")
-        from langchain_huggingface import HuggingFaceEmbeddings
-        return HuggingFaceEmbeddings(
-            model_name=name,
-            model_kwargs={"device": "cpu"},
-        )
-    return _load_model(model_name)
-
-
 EMBEDDINGS_MODEL_SETTING = os.getenv("Embeddings_model", "LOCAL").strip().upper()
 
 db_host = os.getenv("SQL_SERVER_HOST", "localhost")
@@ -61,16 +43,8 @@ else:
 
     print(f"Mode: Connecting to Local [{local_model_target}] Collection (1024 Dim Space)...")
 
-    try:
-        import streamlit as st
-        if st.runtime.exists():
-            embeddings = get_cached_huggingface_embeddings(local_model_target)
-        else:
-            from langchain_huggingface import HuggingFaceEmbeddings
-            embeddings = HuggingFaceEmbeddings(model_name=local_model_target, model_kwargs={"device": "cpu"})
-    except ImportError:
-        from langchain_huggingface import HuggingFaceEmbeddings
-        embeddings = HuggingFaceEmbeddings(model_name=local_model_target, model_kwargs={"device": "cpu"})
+    from langchain_huggingface import HuggingFaceEmbeddings
+    embeddings = HuggingFaceEmbeddings(model_name=local_model_target, model_kwargs={"device": "cpu"})
 
     COLLECTION_NAME = BASE_COLLECTION_NAME
 

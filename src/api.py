@@ -75,7 +75,7 @@ class AuditRequest(BaseModel):
 
 
 # ==========================================
-# 4. HELPERS (REUSING ui.py LOGIC)
+# 4. HELPERS
 # ==========================================
 def _extract_text(content: Any) -> str:
     """Normalize string or multimodal content blocks into plain text."""
