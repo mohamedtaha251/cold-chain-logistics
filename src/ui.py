@@ -20,8 +20,16 @@ if str(project_root) not in sys.path:
 
 load_dotenv(project_root / ".env")
 
+from src.config import get_settings
 from src.db import get_admin_engine, get_audit_engine
+from src.llm_registry import THINKING_LEVELS, list_available_models
 from src.orchestrator import fde_agent
+
+settings = get_settings()
+available_models = list_available_models(settings)
+if not available_models:
+    raise RuntimeError("No LLM models are available. Check API keys in your .env file.")
+model_specs_by_id = {spec.id: spec for spec in available_models}
 
 # ==========================================
 # 2. POOLED AUDIT DB ENGINE
@@ -49,8 +57,15 @@ def _load_system_prompt() -> str:
         return "You are a helpful AI assistant."
 
 
-def write_audit_log(session_id: str, node_name: str, tool_name: str, content: str):
+def write_audit_log(
+    session_id: str,
+    node_name: str,
+    tool_name: str,
+    content: str,
+    model_id: str | None = None,
+):
     """Silently writes agent execution traces to the SQL audit table using agent permissions."""
+    logged_tool = f"{tool_name} [model={model_id}]" if model_id else tool_name
     try:
         with log_engine.connect() as conn:
             conn.execute(
@@ -63,7 +78,7 @@ def write_audit_log(session_id: str, node_name: str, tool_name: str, content: st
                 {
                     "session_id": session_id,
                     "node_name": node_name,
-                    "tool_name": tool_name,
+                    "tool_name": logged_tool,
                     "content": str(content) if content is not None else "",
                 },
             )
@@ -107,7 +122,21 @@ if "ui_messages" not in st.session_state:
 if "first_turn" not in st.session_state:
     st.session_state.first_turn = True
 
-thread_config = {"configurable": {"thread_id": st.session_state.thread_id}}
+default_model_id = (
+    settings.default_model_id
+    if settings.default_model_id in model_specs_by_id
+    else available_models[0].id
+)
+if (
+    "selected_model_id" not in st.session_state
+    or st.session_state.selected_model_id not in model_specs_by_id
+):
+    st.session_state.selected_model_id = default_model_id
+
+if "thinking_level" not in st.session_state:
+    st.session_state.thinking_level = model_specs_by_id[
+        st.session_state.selected_model_id
+    ].default_thinking_level
 
 # ==========================================
 # 5. SIDEBAR NAVIGATION & METADATA
@@ -124,9 +153,40 @@ with st.sidebar:
     app_mode = st.radio("System Mode", ["🧊 Dispatch Console", "🛡️ Security & Audit Logs"])
 
     st.markdown("---")
+    available_ids = [spec.id for spec in available_models]
+    selected_model_id = st.selectbox(
+        "Model Selector",
+        options=available_ids,
+        index=available_ids.index(st.session_state.selected_model_id),
+        format_func=lambda mid: model_specs_by_id[mid].label,
+        help="Switch models mid-conversation without losing chat history.",
+    )
+    st.session_state.selected_model_id = selected_model_id
+    active_spec = model_specs_by_id[selected_model_id]
+
+    if active_spec.supports_thinking:
+        default_effort = st.session_state.thinking_level or active_spec.default_thinking_level or "high"
+        if default_effort not in THINKING_LEVELS:
+            default_effort = active_spec.default_thinking_level or "high"
+        thinking_level = st.selectbox(
+            "Reasoning Effort",
+            options=list(THINKING_LEVELS),
+            index=THINKING_LEVELS.index(default_effort),
+            help="Controls thinking depth for reasoning-capable models.",
+        )
+        st.session_state.thinking_level = thinking_level
+    else:
+        st.session_state.thinking_level = None
+
+    active_thinking_level = st.session_state.thinking_level
+    active_model_badge = (
+        f"{active_spec.id} ({active_thinking_level})" if active_thinking_level else active_spec.id
+    )
+
+    st.markdown("---")
     st.caption(f"Session Token: `{st.session_state.thread_id[:8]}...`")
-    st.markdown(f"**Reasoning Architecture:** `{os.getenv('Agent_llm', 'DEEPSEEK')}`")
-    st.markdown(f"**Vector Store:** `Qdrant ({os.getenv('QDRANT_COLLECTION', 'cold-chain-sops')})`")
+    st.markdown(f"**Active Model:** `{active_model_badge}`")
+    st.markdown(f"**Vector Store:** `Qdrant ({settings.qdrant_collection})`")
 
     st.markdown("---")
     if st.button("🗑️ Purge Dispatch Workspace Session", width="stretch"):
@@ -135,12 +195,22 @@ with st.sidebar:
         st.session_state.first_turn = True
         st.rerun()
 
+thread_config = {
+    "configurable": {
+        "thread_id": st.session_state.thread_id,
+        "model_id": active_spec.id,
+        "thinking_level": active_thinking_level,
+    }
+}
+
 # ==========================================
 # 6. VIEW ROUTING (DISPATCH VS AUDIT)
 # ==========================================
 if app_mode == "🧊 Dispatch Console":
     st.title("Cold-Chain Incident Control Dashboard")
-    st.caption("Production Data Engineering Pipeline • Real-Time Decision Optimization Platform • CI/CD Live")
+    st.caption(
+        f"Production Data Engineering Pipeline • Active Model: `{active_model_badge}` • CI/CD Live"
+    )
 
     for entry in st.session_state.ui_messages:
         with st.chat_message(entry["role"], avatar="👤" if entry["role"] == "user" else "🤖"):
@@ -206,6 +276,7 @@ if app_mode == "🧊 Dispatch Console":
                                         node_name="reasoner",
                                         tool_name=tool_call["name"],
                                         content=json.dumps(tool_call["args"]),
+                                        model_id=active_spec.id,
                                     )
 
                             # B. Intercept Final Generation
@@ -219,6 +290,7 @@ if app_mode == "🧊 Dispatch Console":
                                     node_name="reasoner_final",
                                     tool_name="LLM Text Synthesis",
                                     content=final_response,
+                                    model_id=active_spec.id,
                                 )
 
                         elif node_name == "tools":
@@ -242,6 +314,7 @@ if app_mode == "🧊 Dispatch Console":
                                         node_name="tools",
                                         tool_name=msg.name,
                                         content=tool_output,
+                                        model_id=active_spec.id,
                                     )
 
                 status.update(label="Incident Matrix Evaluation Complete", state="complete", expanded=False)

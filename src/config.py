@@ -68,6 +68,7 @@ class Settings(BaseSettings):
 
     # LLM & Embeddings (canonical UPPER_SNAKE_CASE with legacy aliases)
     agent_llm: LLMProvider = Field(default="GEMINI", validation_alias=AliasChoices("AGENT_LLM", "Agent_llm"))
+    default_model_id: str = Field(default="gemini-3.5-flash-lite", validation_alias="DEFAULT_MODEL_ID")
     embeddings_model: EmbeddingsProvider = Field(
         default="LOCAL",
         validation_alias=AliasChoices("EMBEDDINGS_MODEL", "Embeddings_model"),
@@ -128,10 +129,15 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_provider_keys(self) -> Settings:
-        if self.agent_llm == "GEMINI" and not self.gemini_api_key:
-            raise ValueError("GEMINI_API_KEY is required when AGENT_LLM=GEMINI.")
-        if (self.agent_llm == "OPENAI" or self.embeddings_model == "OPENAI") and not self.openai_api_key:
-            raise ValueError("OPENAI_API_KEY is required when using OPENAI for LLM or embeddings.")
+        from src.llm_registry import _extract_api_key, get_model_spec
+
+        default_spec = get_model_spec(self.default_model_id)
+        if not _extract_api_key(default_spec, self):
+            raise ValueError(
+                f"{default_spec.api_key_env.upper()} is required for DEFAULT_MODEL_ID={self.default_model_id}."
+            )
+        if self.embeddings_model == "OPENAI" and not self.openai_api_key:
+            raise ValueError("OPENAI_API_KEY is required when EMBEDDINGS_MODEL=OPENAI.")
         return self
 
 

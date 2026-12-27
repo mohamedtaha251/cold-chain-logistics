@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Annotated, TypedDict
 
 from langchain_core.messages import BaseMessage, SystemMessage
+from langchain_core.runnables import Runnable, RunnableConfig
 from langgraph.graph import StateGraph, START
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
@@ -18,7 +19,8 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from src.agent_tools import query_telemetry_db, fetch_corridor_conditions, search_compliance_sop
-from src.config import Settings, get_settings
+from src.config import get_settings
+from src.llm_registry import build_chat_model, get_model_spec, resolve_thinking_level
 
 
 class AgentState(TypedDict):
@@ -26,49 +28,34 @@ class AgentState(TypedDict):
 
 
 # ==========================================
-# 2. FACTORY INITIALIZATION: AGENT REASONER LLM
+# 2. LAZY, CACHE-BACKED MODEL RESOLUTION
 # ==========================================
-def build_llm(cfg: Settings):
-    """Build a deterministic, timeout-bounded LLM client from validated Settings."""
-    if cfg.agent_llm == "GEMINI":
-        print("Brain Mode: Utilizing Cloud Gemini Reasoner (gemini-3.5-flash-lite)...")
-        from langchain_google_genai import ChatGoogleGenerativeAI
-        assert cfg.gemini_api_key is not None
-        return ChatGoogleGenerativeAI(
-            model="gemini-3.5-flash-lite",
-            google_api_key=cfg.gemini_api_key.get_secret_value(),
-            temperature=0,
-            timeout=cfg.llm_timeout_seconds,
-            max_retries=cfg.llm_max_retries,
-        )
-
-    if cfg.agent_llm == "OPENAI":
-        print("Brain Mode: Utilizing Cloud OpenAI Reasoner (gpt-4o)...")
-        from langchain_openai import ChatOpenAI
-        assert cfg.openai_api_key is not None
-        return ChatOpenAI(
-            model="gpt-4o",
-            api_key=cfg.openai_api_key.get_secret_value(),
-            temperature=0,
-            timeout=cfg.llm_timeout_seconds,
-            max_retries=cfg.llm_max_retries,
-        )
-
-    raise ValueError(f"Unsupported AGENT_LLM provider: {cfg.agent_llm}")
-
-
 settings = get_settings()
-llm = build_llm(settings)
-
 fde_tools = [query_telemetry_db, fetch_corridor_conditions, search_compliance_sop]
-llm_with_tools = llm.bind_tools(fde_tools)
+_BOUND_LLM_CACHE: dict[tuple[str, str | None], Runnable] = {}
+
+
+def get_bound_llm(model_id: str | None = None, thinking_level: str | None = None) -> Runnable:
+    """Resolve the active ModelSpec and return its cached tool-bound LLM."""
+    resolved_id = model_id or settings.default_model_id
+    spec = get_model_spec(resolved_id)
+    effective_thinking = resolve_thinking_level(spec, thinking_level)
+    cache_key = (spec.id, effective_thinking)
+    if cache_key not in _BOUND_LLM_CACHE:
+        client = build_chat_model(spec, settings, thinking_level=effective_thinking)
+        _BOUND_LLM_CACHE[cache_key] = client.bind_tools(fde_tools)
+    return _BOUND_LLM_CACHE[cache_key]
 
 
 # ==========================================
 # 3. GRAPH ARCHITECTURE ASSEMBLY
 # ==========================================
-def reasoning_node(state: AgentState):
-    response = llm_with_tools.invoke(state["messages"])
+def reasoning_node(state: AgentState, config: RunnableConfig):
+    configurable = (config or {}).get("configurable") or {}
+    model_id = configurable.get("model_id") or settings.default_model_id
+    thinking_level = configurable.get("thinking_level")
+    bound_llm = get_bound_llm(model_id=model_id, thinking_level=thinking_level)
+    response = bound_llm.invoke(state["messages"])
     return {"messages": [response]}
 
 
@@ -90,7 +77,7 @@ fde_agent = graph_builder.compile(checkpointer=MemorySaver())
 if __name__ == "__main__":
     print("\n" + "=" * 55)
     print("FDE Supply Chain Orchestrator State Machine Online")
-    print(f"   Configured Execution: [LLM: {settings.agent_llm}] -> [Embeddings: {settings.embeddings_model}]")
+    print(f"   Configured Execution: [Model: {settings.default_model_id}] -> [Embeddings: {settings.embeddings_model}]")
     print("=" * 55 + "\n")
 
     # Load the business-structured system prompt from the external file
@@ -104,7 +91,12 @@ if __name__ == "__main__":
 
     system_prompt = SystemMessage(content=system_instructions)
 
-    thread_config = {"configurable": {"thread_id": "production_test_1"}}
+    thread_config = {
+        "configurable": {
+            "thread_id": "production_test_1",
+            "model_id": settings.default_model_id,
+        }
+    }
     first_turn = True
 
     while True:
