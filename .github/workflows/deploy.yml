@@ -3,10 +3,22 @@ name: Enterprise Manual Deploy
 on:
   workflow_dispatch:
     inputs:
+      branch:
+        description: 'Branch to deploy'
+        required: true
+        type: choice
+        default: 'dev'
+        options:
+          - dev
+          - master
       environment:
         description: 'Target Environment'
         required: true
+        type: choice
         default: 'production'
+        options:
+          - development
+          - production
 
 jobs:
   deploy:
@@ -15,15 +27,22 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
 
       - name: Deploy to EC2 via SSH
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          DEPLOY_BRANCH: ${{ inputs.branch }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
+          envs: DEPLOY_BRANCH
           script: |
             cd /home/ubuntu/cold-chain-logistics
-            git pull origin main
+            git fetch origin "$DEPLOY_BRANCH"
+            git checkout "$DEPLOY_BRANCH"
+            git pull origin "$DEPLOY_BRANCH"
             source venv/bin/activate
             sudo systemctl restart streamlit
