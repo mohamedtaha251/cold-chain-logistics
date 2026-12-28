@@ -16,6 +16,10 @@
 3. **Flag Deviations from Reference/Video**: Only when we do something different from the reference project or instructor's video, briefly state in one summarized line that we are deviating and why.
 4. **Compare New Concepts with Similar Tools & Competitors**: Whenever the user encounters a new technology, topic, or concept, briefly map it to **just 2** closest equivalents or competitors (2 bullet points max) so they can understand the difference and see the big picture quickly.
 
+## Coding Rules
+
+- **Minimum Code Only**: Implement everything with the smallest amount of code possible—never write redundant, unused, speculative, or unnecessary code.
+
 ## EC2 Public IP Updates
 
 - Whenever the user sends a bare IPv4 address (e.g., `51.20.191.68`), treat it as the new public IP generated after restarting/reconnecting their EC2 instance.
