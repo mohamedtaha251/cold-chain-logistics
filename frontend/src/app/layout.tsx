@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { SettingsDialog } from "@/components/SettingsDialog";
-import { Sidebar } from "@/components/Sidebar";
+import { AppShell } from "@/components/AppShell";
+import { AuthProvider } from "@/context/AuthContext";
 import { WorkspaceProvider } from "@/context/WorkspaceContext";
 import { I18nProvider } from "@/lib/i18n";
 
@@ -33,15 +33,11 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-background text-foreground">
         <I18nProvider initialLocale="en">
-          <WorkspaceProvider>
-            <div className="flex h-screen overflow-hidden">
-              <Sidebar />
-              <main className="flex-1 flex flex-col min-w-0 bg-background overflow-hidden">
-                {children}
-              </main>
-            </div>
-            <SettingsDialog />
-          </WorkspaceProvider>
+          <AuthProvider>
+            <WorkspaceProvider>
+              <AppShell>{children}</AppShell>
+            </WorkspaceProvider>
+          </AuthProvider>
         </I18nProvider>
       </body>
     </html>

@@ -2,9 +2,12 @@
 
 import type {
   AuditResponse,
+  AuthSessionResponse,
+  AuthUser,
   ChatRequestPayload,
   HealthResponse,
   ModelsResponse,
+  SetupStatusResponse,
 } from "./types";
 
 // Only public backend URL is exposed to the browser; all secrets stay in FastAPI.
@@ -21,6 +24,116 @@ export class ApiError extends Error {
   }
 }
 
+/** Read the non-HttpOnly csrf_token cookie so mutations can echo X-CSRF-Token. */
+function getCsrfToken(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const headers: Record<string, string> = { ...(extra ?? {}) };
+  const csrf = getCsrfToken();
+  if (csrf) {
+    headers["X-CSRF-Token"] = csrf;
+  }
+  return headers;
+}
+
+async function readErrorDetail(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { detail?: string };
+    if (body.detail) return body.detail;
+  } catch {
+    // Keep default message
+  }
+  return fallback;
+}
+
+// ── Auth API ──────────────────────────────────────────────────────────────
+
+export async function fetchSetupStatus(): Promise<SetupStatusResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/auth/setup-status`, {
+    cache: "no-store",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Setup check failed (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function fetchCurrentUser(): Promise<AuthUser> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+    cache: "no-store",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Unauthorized (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function initializeAdmin(
+  email: string,
+  password: string,
+  rememberMe = true
+): Promise<AuthSessionResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/auth/initialize`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, remember_me: rememberMe }),
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Setup failed (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function registerAccount(
+  email: string,
+  password: string,
+  rememberMe = true
+): Promise<AuthSessionResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/auth/register`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, remember_me: rememberMe }),
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Registration failed (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function loginAccount(
+  email: string,
+  password: string,
+  rememberMe = true
+): Promise<AuthSessionResponse> {
+  const res = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password, remember_me: rememberMe }),
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Login failed (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function logoutAccount(): Promise<void> {
+  await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+    method: "POST",
+    credentials: "include",
+  });
+}
+
+// ── Core App API ──────────────────────────────────────────────────────────
+
 export async function fetchHealth(): Promise<HealthResponse> {
   const res = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
   if (!res.ok) {
@@ -30,7 +143,10 @@ export async function fetchHealth(): Promise<HealthResponse> {
 }
 
 export async function fetchModels(): Promise<ModelsResponse> {
-  const res = await fetch(`${API_BASE_URL}/api/models`, { cache: "no-store" });
+  const res = await fetch(`${API_BASE_URL}/api/models`, {
+    cache: "no-store",
+    credentials: "include",
+  });
   if (!res.ok) {
     throw new ApiError(res.status, `Failed to load models (${res.status})`);
   }
@@ -43,19 +159,13 @@ export async function fetchAuditLogs(
 ): Promise<AuditResponse> {
   const res = await fetch(`${API_BASE_URL}/api/audit`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ username, password }),
   });
 
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
-    try {
-      const body = (await res.json()) as { detail?: string };
-      if (body.detail) detail = body.detail;
-    } catch {
-      // Keep default status message
-    }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, await readErrorDetail(res, `Request failed (${res.status})`));
   }
   return res.json();
 }
@@ -76,10 +186,11 @@ export async function streamChat(
 ): Promise<void> {
   const res = await fetch(`${API_BASE_URL}/api/chat`, {
     method: "POST",
-    headers: {
+    credentials: "include",
+    headers: authHeaders({
       "Content-Type": "application/json",
       Accept: "text/event-stream",
-    },
+    }),
     body: JSON.stringify(payload),
     signal,
   });

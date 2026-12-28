@@ -69,3 +69,22 @@ export interface AuditResponse {
   rows: AuditRow[];
   count: number;
 }
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  system_role: "admin" | "user" | string;
+  needs_setup: boolean;
+  disabled: boolean;
+}
+
+export interface SetupStatusResponse {
+  needs_setup: boolean;
+  allow_registration: boolean;
+  backend: string;
+}
+
+export interface AuthSessionResponse {
+  user: AuthUser;
+  expires_in: number;
+}

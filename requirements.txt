@@ -1,7 +1,10 @@
 # Python 3.12.13
 altair==6.2.2
+bcrypt
+email-validator
 faiss-cpu==1.15.0
 fastapi==0.169.0
+PyJWT
 langchain-community==0.4.2
 langchain-google-genai==4.6.1
 langchain-huggingface==1.2.2

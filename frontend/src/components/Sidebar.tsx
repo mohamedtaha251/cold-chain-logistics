@@ -8,6 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ChevronsUpDown,
   Info,
+  LogOut,
   MessageSquare,
   Moon,
   PanelLeftClose,
@@ -21,6 +22,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { useI18n } from "@/lib/i18n";
 
@@ -28,6 +30,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useI18n();
+  const { user, logout } = useAuth();
   const {
     threadId,
     threads,
@@ -331,6 +334,27 @@ export function Sidebar() {
               <Info className="h-4 w-4 text-muted-foreground" />
               <span>{t.sidebar.about}</span>
             </button>
+
+            {user && (
+              <>
+                <div className="my-1 border-t border-border" />
+                <div className="px-2.5 py-1.5 text-[11px] text-muted-foreground truncate">
+                  {user.email} ({user.system_role})
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void logout();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign out</span>
+                </button>
+              </>
+            )}
           </div>
         )}
 

@@ -28,6 +28,9 @@ if str(project_root) not in sys.path:
 
 load_dotenv(project_root / ".env")
 
+from src.auth.context import get_current_user
+from src.auth.middleware import AuthMiddleware, CSRFMiddleware
+from src.auth.router import router as auth_router
 from src.config import get_settings
 from src.db import get_admin_engine, get_audit_engine
 from src.llm_registry import THINKING_LEVELS, list_available_models
@@ -49,6 +52,10 @@ app = FastAPI(
 raw_origins = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")
 allowed_origins = [origin.strip().rstrip("/") for origin in raw_origins.split(",") if origin.strip()]
 
+# Middleware order (Starlette executes last-added first):
+# CORSMiddleware -> AuthMiddleware -> CSRFMiddleware -> route handler
+app.add_middleware(CSRFMiddleware)
+app.add_middleware(AuthMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
@@ -56,6 +63,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(auth_router)
 
 
 # ==========================================
@@ -334,20 +342,11 @@ def chat_stream(payload: ChatRequest) -> StreamingResponse:
     )
 
 
-@app.post("/api/audit")
-def get_audit_logs(payload: AuditRequest) -> dict[str, Any]:
-    """Authenticate admin credentials and return FDE_VIEWS.AgentAuditLog rows."""
-    expected_user = os.getenv("SQL_ADMIN_USER") or ""
-    expected_pass = os.getenv("SQL_ADMIN_PASSWORD") or ""
-
-    user_ok = bool(expected_user) and hmac.compare_digest(payload.username, expected_user)
-    pass_ok = bool(expected_pass) and hmac.compare_digest(payload.password, expected_pass)
-    if not (user_ok and pass_ok):
-        raise HTTPException(status_code=401, detail="Invalid Administrator Credentials.")
-
+def _query_audit_rows(db_user: str, db_pass: str) -> dict[str, Any]:
+    """Read FDE_VIEWS.AgentAuditLog using a short-lived admin engine."""
     admin_engine = None
     try:
-        admin_engine = get_admin_engine(payload.username, payload.password)
+        admin_engine = get_admin_engine(db_user, db_pass)
         with admin_engine.connect() as conn:
             result = conn.execute(
                 text(
@@ -372,3 +371,30 @@ def get_audit_logs(payload: AuditRequest) -> dict[str, Any]:
     finally:
         if admin_engine is not None:
             admin_engine.dispose()
+
+
+@app.get("/api/audit")
+def get_audit_logs_as_admin() -> dict[str, Any]:
+    """Return audit logs for an authenticated admin session."""
+    user = get_current_user()
+    if settings.auth_enabled and (user is None or user.system_role != "admin"):
+        raise HTTPException(status_code=403, detail="Administrator role required.")
+    db_user = os.getenv("SQL_ADMIN_USER") or ""
+    db_pass = os.getenv("SQL_ADMIN_PASSWORD") or ""
+    if not (db_user and db_pass):
+        raise HTTPException(status_code=500, detail="SQL_ADMIN_USER / SQL_ADMIN_PASSWORD not configured.")
+    return _query_audit_rows(db_user, db_pass)
+
+
+@app.post("/api/audit")
+def get_audit_logs(payload: AuditRequest) -> dict[str, Any]:
+    """Authenticate admin credentials and return FDE_VIEWS.AgentAuditLog rows."""
+    expected_user = os.getenv("SQL_ADMIN_USER") or ""
+    expected_pass = os.getenv("SQL_ADMIN_PASSWORD") or ""
+
+    user_ok = bool(expected_user) and hmac.compare_digest(payload.username, expected_user)
+    pass_ok = bool(expected_pass) and hmac.compare_digest(payload.password, expected_pass)
+    if not (user_ok and pass_ok):
+        raise HTTPException(status_code=401, detail="Invalid Administrator Credentials.")
+
+    return _query_audit_rows(payload.username, payload.password)

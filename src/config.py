@@ -59,6 +59,21 @@ class Settings(BaseSettings):
     sql_audit_password: SecretStr | None = Field(default=None, validation_alias="SQL_AUDIT_PASSWORD")
     sql_admin_user: str | None = Field(default=None, validation_alias="SQL_ADMIN_USER")
     sql_admin_password: SecretStr | None = Field(default=None, validation_alias="SQL_ADMIN_PASSWORD")
+    sql_auth_user: str | None = Field(default=None, validation_alias="SQL_AUTH_USER")
+    sql_auth_password: SecretStr | None = Field(default=None, validation_alias="SQL_AUTH_PASSWORD")
+
+    # Authentication (DeerFlow-style HttpOnly JWT cookie + double-submit CSRF)
+    auth_enabled: bool = Field(default=True, validation_alias="AUTH_ENABLED")
+    jwt_secret: SecretStr | None = Field(default=None, validation_alias="JWT_SECRET")
+    auth_token_expiry_days: int = Field(default=7, ge=1, le=90, validation_alias="AUTH_TOKEN_EXPIRY_DAYS")
+    auth_allow_registration: bool = Field(default=True, validation_alias="AUTH_ALLOW_REGISTRATION")
+    auth_max_login_attempts: int = Field(default=5, ge=2, le=50, validation_alias="AUTH_MAX_LOGIN_ATTEMPTS")
+    auth_lockout_seconds: int = Field(default=300, ge=10, le=86400, validation_alias="AUTH_LOCKOUT_SECONDS")
+    auth_trusted_proxies: str = Field(default="127.0.0.1,::1", validation_alias="AUTH_TRUSTED_PROXIES")
+    auth_sqlite_fallback_path: str = Field(
+        default="data/auth_users.sqlite3",
+        validation_alias="AUTH_SQLITE_FALLBACK_PATH",
+    )
 
     # Qdrant
     qdrant_url: str = Field(validation_alias="QDRANT_URL")
@@ -103,7 +118,8 @@ class Settings(BaseSettings):
 
     @field_validator(
         "qdrant_api_key", "gemini_api_key", "openai_api_key",
-        "sql_audit_password", "sql_admin_password", "langsmith_api_key",
+        "sql_audit_password", "sql_admin_password", "sql_auth_password",
+        "jwt_secret", "langsmith_api_key",
         "checkpointer_url", mode="before",
     )
     @classmethod
