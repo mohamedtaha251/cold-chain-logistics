@@ -4,6 +4,8 @@ export type ThinkingLevel = "low" | "medium" | "high" | "xhigh";
 
 export type ThemeMode = "light" | "dark" | "system";
 
+export type SettingsTab = "appearance" | "models" | "connection" | "workspace" | "about";
+
 export interface HealthResponse {
   status: string;
   environment: string;

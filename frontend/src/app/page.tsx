@@ -3,7 +3,6 @@
 /** Dispatch Console page (/) styled after DeerFlow with centered empty state and SSE streaming. */
 
 import { useState } from "react";
-import Link from "next/link";
 import { Menu, Settings2, Snowflake, ThermometerSnowflake, Truck, ShieldAlert } from "lucide-react";
 import { ChatInput } from "@/components/ChatInput";
 import { ChatMessages } from "@/components/ChatMessages";
@@ -43,6 +42,7 @@ export default function DispatchConsolePage() {
     isStreaming,
     setIsStreaming,
     setMobileSidebarOpen,
+    openSettings,
   } = useWorkspace();
 
   const [statusLabel, setStatusLabel] = useState("");
@@ -164,13 +164,15 @@ export default function DispatchConsolePage() {
           <code className="hidden sm:inline-block text-[11px] font-mono text-muted-foreground bg-secondary border border-border px-2 py-1 rounded-md">
             {activeModelBadge}
           </code>
-          <Link
-            href="/settings"
+          <button
+            type="button"
+            onClick={() => openSettings("appearance")}
             title="Settings"
-            className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+            aria-label="Open settings"
+            className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
           >
             <Settings2 className="h-4 w-4" />
-          </Link>
+          </button>
         </div>
       </header>
 

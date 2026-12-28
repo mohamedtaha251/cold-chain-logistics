@@ -16,6 +16,7 @@ import type {
   ChatMessage,
   ChatThread,
   ModelSpec,
+  SettingsTab,
   ThemeMode,
   ThinkingLevel,
 } from "@/lib/types";
@@ -75,6 +76,11 @@ interface WorkspaceContextValue {
   toggleSidebar: () => void;
   mobileSidebarOpen: boolean;
   setMobileSidebarOpen: (val: boolean) => void;
+  settingsOpen: boolean;
+  settingsTab: SettingsTab;
+  setSettingsTab: (tab: SettingsTab) => void;
+  openSettings: (tab?: SettingsTab) => void;
+  closeSettings: () => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -103,6 +109,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
   const [sidebarCollapsed, setSidebarCollapsedState] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("appearance");
+
+  const openSettings = useCallback((tab: SettingsTab = "appearance") => {
+    setSettingsTab(tab);
+    setSettingsOpen(true);
+    setMobileSidebarOpen(false);
+  }, []);
+
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+  }, []);
 
   // Hydrate client-only state (thread ID, saved threads, theme, sidebar state).
   useEffect(() => {
@@ -360,6 +378,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     toggleSidebar,
     mobileSidebarOpen,
     setMobileSidebarOpen,
+    settingsOpen,
+    settingsTab,
+    setSettingsTab,
+    openSettings,
+    closeSettings,
   };
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

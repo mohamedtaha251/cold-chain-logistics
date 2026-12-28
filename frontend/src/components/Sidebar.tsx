@@ -40,6 +40,7 @@ export function Sidebar() {
     toggleSidebar,
     mobileSidebarOpen,
     setMobileSidebarOpen,
+    openSettings,
   } = useWorkspace();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -275,7 +276,10 @@ export function Sidebar() {
             <button
               type="button"
               role="menuitem"
-              onClick={() => navigateTo("/settings")}
+              onClick={() => {
+                setMenuOpen(false);
+                openSettings("appearance");
+              }}
               className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-popover-foreground hover:bg-secondary transition-colors cursor-pointer"
             >
               <Settings2 className="h-4 w-4 text-muted-foreground" />
@@ -314,7 +318,10 @@ export function Sidebar() {
             <button
               type="button"
               role="menuitem"
-              onClick={() => navigateTo("/settings?tab=about")}
+              onClick={() => {
+                setMenuOpen(false);
+                openSettings("about");
+              }}
               className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-popover-foreground hover:bg-secondary transition-colors cursor-pointer"
             >
               <Info className="h-4 w-4 text-muted-foreground" />
