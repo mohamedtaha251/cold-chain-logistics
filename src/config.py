@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LLMProvider = Literal["GEMINI", "OPENAI"]
+LLMProvider = Literal["GEMINI", "OPENAI", "OPENROUTER"]
 EmbeddingsProvider = Literal["LOCAL", "OPENAI"]
 
 
@@ -94,6 +94,7 @@ class Settings(BaseSettings):
     )
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
+    openrouter_api_key: SecretStr | None = Field(default=None, validation_alias="OPENROUTER_API_KEY")
     llm_timeout_seconds: int = Field(default=60, ge=5, le=300, validation_alias="LLM_TIMEOUT_SECONDS")
     llm_max_retries: int = Field(default=2, ge=0, le=5, validation_alias="LLM_MAX_RETRIES")
 
@@ -117,7 +118,7 @@ class Settings(BaseSettings):
         return v.strip().upper() if isinstance(v, str) else v
 
     @field_validator(
-        "qdrant_api_key", "gemini_api_key", "openai_api_key",
+        "qdrant_api_key", "gemini_api_key", "openai_api_key", "openrouter_api_key",
         "sql_audit_password", "sql_admin_password", "sql_auth_password",
         "jwt_secret", "langsmith_api_key",
         "checkpointer_url", mode="before",
