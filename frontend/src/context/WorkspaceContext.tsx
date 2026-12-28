@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useAuth } from "@/context/AuthContext";
 import { fetchHealth, fetchModels } from "@/lib/api";
 import type {
   ChatMessage,
@@ -86,6 +87,7 @@ interface WorkspaceContextValue {
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const { isAuthenticated } = useAuth();
   const [threadId, setThreadId] = useState<string>("");
   const [firstTurn, setFirstTurn] = useState(true);
   const [messages, setMessagesState] = useState<ChatMessage[]>([]);
@@ -170,16 +172,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [theme]);
 
-  // Load backend health + models once.
+  // Load public backend health, and fetch protected models once authenticated.
   useEffect(() => {
     let cancelled = false;
     async function init() {
       try {
-        const [health, modelData] = await Promise.all([fetchHealth(), fetchModels()]);
+        const health = await fetchHealth();
         if (cancelled) return;
         setApiOnline(true);
         setEnvironment(health.environment);
         setQdrantCollection(health.qdrant_collection);
+        setConfigError(null);
+
+        if (!isAuthenticated) return;
+
+        const modelData = await fetchModels();
+        if (cancelled) return;
         setModels(modelData.models);
         setThinkingLevels(modelData.thinking_levels);
         const defaultId = modelData.default_model_id || modelData.models[0]?.id || "";
@@ -188,7 +196,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setThinkingLevel(
           defaultSpec?.supports_thinking ? (defaultSpec.default_thinking_level ?? "high") : null
         );
-        setConfigError(null);
       } catch (err) {
         if (cancelled) return;
         setApiOnline(false);
@@ -201,7 +208,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAuthenticated]);
 
   const setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>> = useCallback(
     (action) => {
