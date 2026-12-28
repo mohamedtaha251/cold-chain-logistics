@@ -22,10 +22,12 @@ import {
   X,
 } from "lucide-react";
 import { useWorkspace } from "@/context/WorkspaceContext";
+import { useI18n } from "@/lib/i18n";
 
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useI18n();
   const {
     threadId,
     threads,
@@ -79,7 +81,7 @@ export function Sidebar() {
   };
 
   const renderSidebarBody = (collapsed: boolean, isMobile = false) => (
-    <div className="flex flex-col h-full bg-sidebar text-sidebar-foreground border-r border-sidebar-border select-none">
+    <div className="flex flex-col h-full bg-sidebar text-sidebar-foreground border-e border-sidebar-border select-none">
       {/* Header: Brand + Collapse toggle */}
       <div
         className={`h-14 shrink-0 flex items-center border-b border-sidebar-border ${
@@ -97,10 +99,10 @@ export function Sidebar() {
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold tracking-tight leading-none truncate">
-                Cold-Chain
+                {t.sidebar.brandName}
               </p>
               <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                Dispatch Console
+                {t.sidebar.brandSubtitle}
               </p>
             </div>
           </Link>
@@ -108,11 +110,11 @@ export function Sidebar() {
           <button
             type="button"
             onClick={toggleSidebar}
-            title="Expand sidebar"
-            aria-label="Expand sidebar"
+            title={t.common.expandSidebar}
+            aria-label={t.common.expandSidebar}
             className="h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors cursor-pointer"
           >
-            <PanelLeftOpen className="h-4 w-4" />
+            <PanelLeftOpen className="h-4 w-4 rtl:rotate-180" />
           </button>
         )}
 
@@ -120,11 +122,11 @@ export function Sidebar() {
           <button
             type="button"
             onClick={toggleSidebar}
-            title="Collapse sidebar"
-            aria-label="Collapse sidebar"
+            title={t.common.collapseSidebar}
+            aria-label={t.common.collapseSidebar}
             className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors cursor-pointer shrink-0"
           >
-            <PanelLeftClose className="h-4 w-4" />
+            <PanelLeftClose className="h-4 w-4 rtl:rotate-180" />
           </button>
         )}
 
@@ -132,7 +134,7 @@ export function Sidebar() {
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(false)}
-            aria-label="Close sidebar"
+            aria-label={t.common.closeSidebar}
             className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors cursor-pointer shrink-0"
           >
             <X className="h-4 w-4" />
@@ -146,7 +148,7 @@ export function Sidebar() {
           type="button"
           onClick={handleNewChat}
           disabled={isStreaming}
-          title="New chat"
+          title={t.sidebar.newChat}
           className={`flex items-center gap-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer disabled:opacity-50 ${
             collapsed
               ? "h-10 w-10 justify-center bg-accent-soft text-accent hover:bg-accent/20"
@@ -154,13 +156,13 @@ export function Sidebar() {
           }`}
         >
           <SquarePen className="h-4 w-4 shrink-0 text-accent" />
-          {!collapsed && <span className="truncate">New chat</span>}
+          {!collapsed && <span className="truncate">{t.sidebar.newChat}</span>}
         </button>
 
         <Link
           href="/"
           onClick={() => setMobileSidebarOpen(false)}
-          title="Dispatch Console"
+          title={t.chat.headerTitle}
           className={`flex items-center gap-2.5 rounded-lg text-sm transition-colors ${
             collapsed ? "h-10 w-10 justify-center" : "w-full px-3 py-2"
           } ${
@@ -170,13 +172,13 @@ export function Sidebar() {
           }`}
         >
           <MessageSquare className="h-4 w-4 shrink-0" />
-          {!collapsed && <span className="truncate">Chats</span>}
+          {!collapsed && <span className="truncate">{t.sidebar.chats}</span>}
         </Link>
 
         <Link
           href="/audit"
           onClick={() => setMobileSidebarOpen(false)}
-          title="Audit Logs"
+          title={t.sidebar.auditLogs}
           className={`flex items-center gap-2.5 rounded-lg text-sm transition-colors ${
             collapsed ? "h-10 w-10 justify-center" : "w-full px-3 py-2"
           } ${
@@ -186,7 +188,7 @@ export function Sidebar() {
           }`}
         >
           <ShieldCheck className="h-4 w-4 shrink-0" />
-          {!collapsed && <span className="truncate">Audit Logs</span>}
+          {!collapsed && <span className="truncate">{t.sidebar.auditLogs}</span>}
         </Link>
       </div>
 
@@ -196,15 +198,15 @@ export function Sidebar() {
           <>
             <div className="flex items-center justify-between px-2.5 pb-1.5">
               <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Recent chats
+                {t.sidebar.recentChats}
               </span>
               <span
                 title={
                   apiOnline === true
-                    ? "FastAPI backend online"
+                    ? t.sidebar.backendOnline
                     : apiOnline === false
-                    ? "FastAPI backend offline"
-                    : "Checking backend..."
+                    ? t.sidebar.backendOffline
+                    : t.sidebar.checkingBackend
                 }
                 className={`h-2 w-2 rounded-full ${
                   apiOnline === true
@@ -218,7 +220,7 @@ export function Sidebar() {
 
             {threads.length === 0 ? (
               <p className="px-2.5 py-3 text-xs text-muted-foreground/80">
-                No conversations yet. Start a dispatch query to see history here.
+                {t.sidebar.emptyHistory}
               </p>
             ) : (
               <div className="space-y-0.5">
@@ -236,7 +238,7 @@ export function Sidebar() {
                       <button
                         type="button"
                         onClick={() => handleSelectThread(thread.id)}
-                        className="flex-1 text-left truncate text-[13px] cursor-pointer"
+                        className="flex-1 text-start truncate text-[13px] cursor-pointer"
                         title={thread.title}
                       >
                         {thread.title}
@@ -244,8 +246,8 @@ export function Sidebar() {
                       <button
                         type="button"
                         onClick={() => deleteThread(thread.id)}
-                        aria-label={`Delete ${thread.title}`}
-                        title="Delete chat"
+                        aria-label={`${t.sidebar.deleteChat}: ${thread.title}`}
+                        title={t.sidebar.deleteChat}
                         className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-background text-muted-foreground hover:text-destructive transition-all cursor-pointer shrink-0"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -270,7 +272,7 @@ export function Sidebar() {
           <div
             role="menu"
             className={`absolute bottom-full mb-2 z-50 w-56 rounded-xl bg-popover border border-border p-1.5 shadow-lg ${
-              collapsed ? "left-2" : "left-2 right-2 w-auto"
+              collapsed ? "start-2" : "start-2 end-2 w-auto"
             }`}
           >
             <button
@@ -283,7 +285,7 @@ export function Sidebar() {
               className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-popover-foreground hover:bg-secondary transition-colors cursor-pointer"
             >
               <Settings2 className="h-4 w-4 text-muted-foreground" />
-              <span>Settings</span>
+              <span>{t.common.settings}</span>
             </button>
 
             <button
@@ -300,7 +302,9 @@ export function Sidebar() {
               ) : (
                 <Moon className="h-4 w-4 text-muted-foreground" />
               )}
-              <span>{resolvedTheme === "dark" ? "Light mode" : "Dark mode"}</span>
+              <span>
+                {resolvedTheme === "dark" ? t.sidebar.lightMode : t.sidebar.darkMode}
+              </span>
             </button>
 
             <div className="my-1 border-t border-border" />
@@ -312,7 +316,7 @@ export function Sidebar() {
               className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-popover-foreground hover:bg-secondary transition-colors cursor-pointer"
             >
               <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-              <span>Security & Audit</span>
+              <span>{t.sidebar.securityAndAudit}</span>
             </button>
 
             <button
@@ -325,7 +329,7 @@ export function Sidebar() {
               className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-popover-foreground hover:bg-secondary transition-colors cursor-pointer"
             >
               <Info className="h-4 w-4 text-muted-foreground" />
-              <span>About</span>
+              <span>{t.sidebar.about}</span>
             </button>
           </div>
         )}
@@ -333,7 +337,7 @@ export function Sidebar() {
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
-          title="Settings & more"
+          title={t.sidebar.settingsAndMore}
           aria-expanded={menuOpen}
           className={`flex items-center gap-2.5 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors cursor-pointer ${
             menuOpen ? "bg-sidebar-accent text-foreground" : ""
@@ -342,8 +346,8 @@ export function Sidebar() {
           <Settings className="h-4 w-4 shrink-0" />
           {!collapsed && (
             <>
-              <span className="truncate font-medium">Settings & more</span>
-              <ChevronsUpDown className="h-4 w-4 ml-auto shrink-0 opacity-70" />
+              <span className="truncate font-medium">{t.sidebar.settingsAndMore}</span>
+              <ChevronsUpDown className="h-4 w-4 ms-auto shrink-0 opacity-70" />
             </>
           )}
         </button>

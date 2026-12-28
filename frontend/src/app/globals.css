@@ -139,15 +139,16 @@ body {
 }
 .markdown-body ul,
 .markdown-body ol {
-  margin: 0.5rem 0 0.75rem 1.35rem;
+  margin-block: 0.5rem 0.75rem;
+  margin-inline-start: 1.35rem;
   list-style: revert;
 }
 .markdown-body li {
   margin-bottom: 0.25rem;
 }
 .markdown-body blockquote {
-  border-left: 3px solid var(--accent);
-  padding-left: 0.9rem;
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 0.9rem;
   color: var(--muted-foreground);
   margin: 0.75rem 0;
 }
@@ -195,7 +196,7 @@ body {
 .markdown-body td {
   border: 1px solid var(--border);
   padding: 0.5rem 0.75rem;
-  text-align: left;
+  text-align: start;
 }
 .markdown-body th {
   background: var(--secondary);

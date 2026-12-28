@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { ApiError, fetchAuditLogs } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import type { AuditRow } from "@/lib/types";
 
 function formatTimestamp(ts: string): string {
@@ -22,6 +23,7 @@ function formatTimestamp(ts: string): string {
 }
 
 export function AuditViewer() {
+  const { t } = useI18n();
   const { setMobileSidebarOpen } = useWorkspace();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -41,9 +43,9 @@ export function AuditViewer() {
       if (err instanceof ApiError && err.status === 401) {
         setAuthenticated(false);
         setRows(null);
-        setError("401 Unauthorized: Invalid Administrator Credentials.");
+        setError(t.audit.unauthorized);
       } else {
-        setError(err instanceof Error ? err.message : "Failed to load audit logs.");
+        setError(err instanceof Error ? err.message : t.audit.loadFailed);
       }
     } finally {
       setLoading(false);
@@ -62,13 +64,13 @@ export function AuditViewer() {
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
-            aria-label="Open sidebar"
+            aria-label={t.common.openSidebar}
             className="md:hidden h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
           >
             <Menu className="h-5 w-5" />
           </button>
           <ShieldCheck className="h-4 w-4 text-accent shrink-0" />
-          <h1 className="text-sm font-semibold text-foreground">Security & Audit Logs</h1>
+          <h1 className="text-sm font-semibold text-foreground">{t.audit.headerTitle}</h1>
         </div>
 
         {authenticated && (
@@ -79,7 +81,7 @@ export function AuditViewer() {
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-card border border-border hover:bg-secondary text-xs font-medium text-foreground transition-colors disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
+            {t.audit.refresh}
           </button>
         )}
       </header>
@@ -88,10 +90,10 @@ export function AuditViewer() {
         <div className="max-w-6xl w-full mx-auto space-y-6">
           <div>
             <h2 className="text-xl font-semibold text-foreground">
-              Enterprise Agent Audit Trail
+              {t.audit.pageTitle}
             </h2>
             <p className="text-sm text-muted-foreground mt-1">
-              Secure database inspection of{" "}
+              {t.audit.pageSubtitlePrefix}{" "}
               <code className="text-accent font-mono text-xs bg-accent-soft px-1.5 py-0.5 rounded">
                 FDE_VIEWS.AgentAuditLog
               </code>
@@ -105,12 +107,14 @@ export function AuditViewer() {
           >
             <div className="flex items-center gap-2 text-sm font-medium text-foreground">
               <KeyRound className="h-4 w-4 text-accent" />
-              Database Authorization Gate
+              {t.audit.gateTitle}
             </div>
             <p className="text-xs text-muted-foreground">
-              Enter administrative credentials configured as{" "}
-              <code className="text-accent font-mono">SQL_ADMIN_USER</code> and{" "}
-              <code className="text-accent font-mono">SQL_ADMIN_PASSWORD</code> in the backend{" "}
+              {t.audit.gateDescPrefix}{" "}
+              <code className="text-accent font-mono">SQL_ADMIN_USER</code>{" "}
+              {t.audit.gateDescAnd}{" "}
+              <code className="text-accent font-mono">SQL_ADMIN_PASSWORD</code>{" "}
+              {t.audit.gateDescSuffix}{" "}
               <code className="text-accent font-mono">.env</code>.
             </p>
 
@@ -120,7 +124,7 @@ export function AuditViewer() {
                   htmlFor="audit-user"
                   className="block text-xs font-medium text-foreground mb-1.5"
                 >
-                  Admin Username
+                  {t.audit.usernameLabel}
                 </label>
                 <input
                   id="audit-user"
@@ -137,7 +141,7 @@ export function AuditViewer() {
                   htmlFor="audit-pass"
                   className="block text-xs font-medium text-foreground mb-1.5"
                 >
-                  Admin Password
+                  {t.audit.passwordLabel}
                 </label>
                 <input
                   id="audit-pass"
@@ -157,7 +161,7 @@ export function AuditViewer() {
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-semibold text-sm px-4 py-2 transition-opacity disabled:opacity-50 cursor-pointer"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              Authenticate & Load Logs
+              {t.audit.submit}
             </button>
           </form>
 
@@ -172,18 +176,20 @@ export function AuditViewer() {
             <div className="rounded-2xl bg-card border border-border overflow-hidden">
               <div className="flex items-center justify-between px-4 py-3 border-b border-border text-xs text-muted-foreground">
                 <span className="text-emerald-500 font-medium">
-                  Authenticated as Admin
+                  {t.audit.authenticated}
                 </span>
-                <span>{rows.length} rows</span>
+                <span>
+                  {rows.length} {t.audit.rowsLabel}
+                </span>
               </div>
 
               {rows.length === 0 ? (
                 <p className="p-6 text-sm text-muted-foreground text-center">
-                  No audit logs found in the database. Run a query in the Dispatch Console first.
+                  {t.audit.empty}
                 </p>
               ) : (
                 <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-                  <table className="w-full text-left text-xs border-collapse">
+                  <table className="w-full text-start text-xs border-collapse">
                     <thead className="sticky top-0 bg-secondary text-foreground border-b border-border">
                       <tr>
                         <th className="px-3 py-2.5 font-semibold whitespace-nowrap">LogID</th>

@@ -7,28 +7,12 @@ import { Menu, Settings2, Snowflake, ThermometerSnowflake, Truck, ShieldAlert } 
 import { ChatInput } from "@/components/ChatInput";
 import { ChatMessages } from "@/components/ChatMessages";
 import { useWorkspace } from "@/context/WorkspaceContext";
+import { useI18n } from "@/lib/i18n";
 import { streamChat } from "@/lib/api";
 import type { ToolTrace } from "@/lib/types";
 
-const PROMPT_SUGGESTIONS = [
-  {
-    icon: ThermometerSnowflake,
-    label: "Check active temperature excursions",
-    prompt: "Which cold-chain shipments currently have temperature excursions or compliance warnings?",
-  },
-  {
-    icon: Truck,
-    label: "Fleet corridor status",
-    prompt: "Give me a quick summary of current fleet status and delayed corridors.",
-  },
-  {
-    icon: ShieldAlert,
-    label: "Compliance thresholds",
-    prompt: "What are the FDA/GDP temperature compliance thresholds for pharmaceutical cold-chain loads?",
-  },
-];
-
 export default function DispatchConsolePage() {
+  const { t } = useI18n();
   const {
     threadId,
     firstTurn,
@@ -59,7 +43,7 @@ export default function DispatchConsolePage() {
     if (firstTurn) setFirstTurn(false);
 
     setIsStreaming(true);
-    setStatusLabel("Initializing Core Reasoner Node...");
+    setStatusLabel(t.chat.initializing);
     setLiveTraces([]);
 
     const collectedTraces: ToolTrace[] = [];
@@ -107,7 +91,7 @@ export default function DispatchConsolePage() {
       );
     } catch (err) {
       errorMessage =
-        err instanceof Error ? err.message : "Stream connection failed.";
+        err instanceof Error ? err.message : t.chat.streamFailed;
     } finally {
       setIsStreaming(false);
       setStatusLabel("");
@@ -123,10 +107,28 @@ export default function DispatchConsolePage() {
         content: finalContent,
         traces: collectedTraces,
         error:
-          errorMessage || (!finalContent ? "No response returned by agent." : undefined),
+          errorMessage || (!finalContent ? t.chat.noResponse : undefined),
       },
     ]);
   };
+
+  const promptSuggestions = [
+    {
+      icon: ThermometerSnowflake,
+      label: t.chat.suggestions.excursionsLabel,
+      prompt: t.chat.suggestions.excursionsPrompt,
+    },
+    {
+      icon: Truck,
+      label: t.chat.suggestions.corridorsLabel,
+      prompt: t.chat.suggestions.corridorsPrompt,
+    },
+    {
+      icon: ShieldAlert,
+      label: t.chat.suggestions.complianceLabel,
+      prompt: t.chat.suggestions.compliancePrompt,
+    },
+  ];
 
   const isEmpty = messages.length === 0 && !isStreaming;
 
@@ -138,13 +140,13 @@ export default function DispatchConsolePage() {
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
-            aria-label="Open sidebar"
+            aria-label={t.common.openSidebar}
             className="md:hidden h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer shrink-0"
           >
             <Menu className="h-5 w-5" />
           </button>
           <span className="text-sm font-medium text-foreground truncate">
-            Cold-Chain Dispatch
+            {t.chat.headerTitle}
           </span>
           <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-secondary text-muted-foreground border border-border">
             <span
@@ -156,7 +158,11 @@ export default function DispatchConsolePage() {
                   : "bg-muted-foreground"
               }`}
             />
-            {apiOnline === true ? "Live" : apiOnline === false ? "Offline" : "Connecting"}
+            {apiOnline === true
+              ? t.common.live
+              : apiOnline === false
+              ? t.common.offline
+              : t.common.connecting}
           </span>
         </div>
 
@@ -167,8 +173,8 @@ export default function DispatchConsolePage() {
           <button
             type="button"
             onClick={() => openSettings("appearance")}
-            title="Settings"
-            aria-label="Open settings"
+            title={t.common.settings}
+            aria-label={t.common.openSettings}
             className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
           >
             <Settings2 className="h-4 w-4" />
@@ -183,10 +189,10 @@ export default function DispatchConsolePage() {
             <Snowflake className="h-6 w-6 text-accent" />
           </div>
           <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-foreground text-center">
-            How can I help with dispatch today?
+            {t.chat.heroTitle}
           </h1>
           <p className="mt-2 text-sm text-muted-foreground text-center max-w-md mb-8">
-            Ask about live fleet telemetry, temperature compliance, or corridor incidents.
+            {t.chat.heroSubtitle}
           </p>
 
           <ChatInput
@@ -196,7 +202,7 @@ export default function DispatchConsolePage() {
           />
 
           <div className="mt-5 flex flex-wrap justify-center gap-2 max-w-3xl">
-            {PROMPT_SUGGESTIONS.map(({ icon: Icon, label, prompt }) => (
+            {promptSuggestions.map(({ icon: Icon, label, prompt }) => (
               <button
                 key={label}
                 type="button"

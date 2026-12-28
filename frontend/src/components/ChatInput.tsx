@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowUp, Cpu, Loader2, Sparkles } from "lucide-react";
 import { useWorkspace } from "@/context/WorkspaceContext";
+import { useI18n } from "@/lib/i18n";
 import type { ThinkingLevel } from "@/lib/types";
 
 interface ChatInputProps {
@@ -14,6 +15,7 @@ interface ChatInputProps {
 }
 
 export function ChatInput({ disabled, onSend, centered = false }: ChatInputProps) {
+  const { t } = useI18n();
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const {
@@ -71,7 +73,7 @@ export function ChatInput({ disabled, onSend, centered = false }: ChatInputProps
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={disabled}
-          placeholder="Ask about fleet telemetry, corridor alerts, or compliance thresholds..."
+          placeholder={t.chat.inputPlaceholder}
           className="w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-[15px] text-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50 leading-relaxed max-h-[180px]"
         />
 
@@ -81,14 +83,14 @@ export function ChatInput({ disabled, onSend, centered = false }: ChatInputProps
             <label className="inline-flex items-center gap-1.5 rounded-lg bg-secondary hover:bg-muted border border-border px-2.5 py-1 text-xs text-secondary-foreground transition-colors cursor-pointer">
               <Cpu className="h-3.5 w-3.5 text-accent shrink-0" />
               <select
-                aria-label="Select model"
+                aria-label={t.chat.selectModel}
                 value={selectedModelId}
                 onChange={(e) => setSelectedModelId(e.target.value)}
                 disabled={models.length === 0 || isStreaming}
                 className="bg-transparent text-xs font-medium text-foreground focus:outline-none cursor-pointer max-w-[160px] truncate disabled:opacity-50"
               >
                 {models.length === 0 ? (
-                  <option value="">{configError ? "Offline" : "Loading..."}</option>
+                  <option value="">{configError ? t.common.offline : t.common.loading}</option>
                 ) : (
                   models.map((spec) => (
                     <option key={spec.id} value={spec.id} className="bg-popover text-popover-foreground">
@@ -103,7 +105,7 @@ export function ChatInput({ disabled, onSend, centered = false }: ChatInputProps
               <label className="inline-flex items-center gap-1 rounded-lg bg-secondary hover:bg-muted border border-border px-2.5 py-1 text-xs text-secondary-foreground transition-colors cursor-pointer">
                 <Sparkles className="h-3 w-3 text-accent shrink-0" />
                 <select
-                  aria-label="Reasoning effort"
+                  aria-label={t.chat.reasoningEffort}
                   value={thinkingLevel ?? activeSpec.default_thinking_level ?? "high"}
                   onChange={(e) => setThinkingLevel(e.target.value as ThinkingLevel)}
                   disabled={isStreaming}
@@ -123,7 +125,7 @@ export function ChatInput({ disabled, onSend, centered = false }: ChatInputProps
           <button
             type="submit"
             disabled={disabled || !value.trim()}
-            aria-label="Send message"
+            aria-label={t.chat.sendMessage}
             className="h-8 w-8 rounded-full bg-primary text-primary-foreground hover:opacity-90 flex items-center justify-center transition-all disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer shrink-0"
           >
             {isStreaming ? (
@@ -137,7 +139,7 @@ export function ChatInput({ disabled, onSend, centered = false }: ChatInputProps
 
       {!centered && (
         <p className="text-[11px] text-center text-muted-foreground/80 mt-2">
-          Enter to send · Shift+Enter for new line · Connected to FastAPI SSE
+          {t.chat.inputHint}
         </p>
       )}
     </form>

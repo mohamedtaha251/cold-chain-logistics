@@ -8,16 +8,18 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Menu } from "lucide-react";
 import { SETTINGS_TABS, SettingsPanel } from "@/components/SettingsPanel";
 import { useWorkspace } from "@/context/WorkspaceContext";
+import { useI18n } from "@/lib/i18n";
 import type { SettingsTab } from "@/lib/types";
 
 function SettingsContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { setMobileSidebarOpen } = useWorkspace();
+  const { t } = useI18n();
 
   const paramTab = searchParams.get("tab") as SettingsTab | null;
   const activeTab: SettingsTab =
-    paramTab && SETTINGS_TABS.some((t) => t.id === paramTab) ? paramTab : "appearance";
+    paramTab && SETTINGS_TABS.some((tab) => tab.id === paramTab) ? paramTab : "appearance";
 
   const setActiveTab = (tab: SettingsTab) => {
     router.replace(tab === "appearance" ? "/settings" : `/settings?tab=${tab}`, {
@@ -32,19 +34,19 @@ function SettingsContent() {
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
-            aria-label="Open sidebar"
+            aria-label={t.common.openSidebar}
             className="md:hidden h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
           >
             <Menu className="h-5 w-5" />
           </button>
-          <h1 className="text-sm font-semibold text-foreground">Settings</h1>
+          <h1 className="text-sm font-semibold text-foreground">{t.settings.title}</h1>
         </div>
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to chat
+          <ArrowLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+          {t.common.backToChat}
         </Link>
       </header>
 
@@ -55,15 +57,18 @@ function SettingsContent() {
   );
 }
 
+function SettingsFallback() {
+  const { t } = useI18n();
+  return (
+    <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
+      {t.settings.loading}
+    </div>
+  );
+}
+
 export default function SettingsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-          Loading settings...
-        </div>
-      }
-    >
+    <Suspense fallback={<SettingsFallback />}>
       <SettingsContent />
     </Suspense>
   );

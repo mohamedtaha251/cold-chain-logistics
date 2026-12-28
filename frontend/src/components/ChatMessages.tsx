@@ -15,18 +15,20 @@ import {
   Snowflake,
   Wrench,
 } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import type { ChatMessage, ToolTrace } from "@/lib/types";
 
 function TraceAccordion({ traces, live = false }: { traces: ToolTrace[]; live?: boolean }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(live);
 
   if (traces.length === 0) return null;
 
-  const toolCalls = traces.filter((t) => t.type === "tool_input").length;
+  const toolCalls = traces.filter((tr) => tr.type === "tool_input").length;
   const label =
     toolCalls > 0
-      ? `${toolCalls} tool ${toolCalls === 1 ? "call" : "calls"} executed`
-      : `${traces.length} trace ${traces.length === 1 ? "step" : "steps"}`;
+      ? `${toolCalls} ${toolCalls === 1 ? t.chat.toolCallSingular : t.chat.toolCallPlural}`
+      : `${traces.length} ${traces.length === 1 ? t.chat.traceStepSingular : t.chat.traceStepPlural}`;
 
   return (
     <div className="mb-3 rounded-xl border border-border bg-secondary/50 overflow-hidden">
@@ -38,11 +40,11 @@ function TraceAccordion({ traces, live = false }: { traces: ToolTrace[]; live?: 
         {open ? (
           <ChevronDown className="h-3.5 w-3.5 text-accent shrink-0" />
         ) : (
-          <ChevronRight className="h-3.5 w-3.5 text-accent shrink-0" />
+          <ChevronRight className="h-3.5 w-3.5 text-accent shrink-0 rtl:rotate-180" />
         )}
         <Wrench className="h-3.5 w-3.5 text-accent shrink-0" />
         <span className="font-medium">{label}</span>
-        {live && <Loader2 className="h-3 w-3 ml-auto animate-spin text-accent" />}
+        {live && <Loader2 className="h-3 w-3 ms-auto animate-spin text-accent" />}
       </button>
 
       {open && (
@@ -57,6 +59,7 @@ function TraceAccordion({ traces, live = false }: { traces: ToolTrace[]; live?: 
 }
 
 function TraceRow({ trace }: { trace: ToolTrace }) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const isInput = trace.type === "tool_input";
 
@@ -65,15 +68,15 @@ function TraceRow({ trace }: { trace: ToolTrace }) {
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-secondary/60 transition-colors cursor-pointer"
+        className="w-full flex items-center gap-2 px-3 py-2 text-start hover:bg-secondary/60 transition-colors cursor-pointer"
       >
         {expanded ? (
           <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
         ) : (
-          <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0" />
+          <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0 rtl:rotate-180" />
         )}
         <span className={isInput ? "text-amber-500 font-medium" : "text-emerald-500 font-medium"}>
-          {isInput ? "Input" : "Output"}
+          {isInput ? t.chat.input : t.chat.output}
         </span>
         <code className="font-mono text-foreground truncate">{trace.name}</code>
       </button>
@@ -87,6 +90,7 @@ function TraceRow({ trace }: { trace: ToolTrace }) {
 }
 
 function CopyButton({ text }: { text: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -103,18 +107,18 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={handleCopy}
-      title="Copy response"
+      title={t.chat.copyResponse}
       className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
     >
       {copied ? (
         <>
           <Check className="h-3.5 w-3.5 text-emerald-500" />
-          <span>Copied</span>
+          <span>{t.chat.copied}</span>
         </>
       ) : (
         <>
           <Copy className="h-3.5 w-3.5" />
-          <span>Copy</span>
+          <span>{t.chat.copy}</span>
         </>
       )}
     </button>
@@ -134,6 +138,7 @@ export function ChatMessages({
   statusLabel,
   liveTraces,
 }: ChatMessagesProps) {
+  const { t } = useI18n();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -198,7 +203,7 @@ export function ChatMessages({
             <div className="flex-1 min-w-0">
               <div className="inline-flex items-center gap-2 text-xs font-medium text-accent mb-2.5">
                 <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
-                <span>{statusLabel || "Thinking..."}</span>
+                <span>{statusLabel || t.chat.thinking}</span>
               </div>
               {liveTraces.length > 0 && (
                 <TraceAccordion traces={liveTraces} live />

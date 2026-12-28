@@ -5,6 +5,7 @@
 import {
   Bot,
   Database,
+  Globe,
   Info,
   Monitor,
   Moon,
@@ -15,14 +16,20 @@ import {
   Wrench,
 } from "lucide-react";
 import { useWorkspace } from "@/context/WorkspaceContext";
+import {
+  SUPPORTED_LOCALES,
+  TRANSLATIONS,
+  isLocale,
+  useI18n,
+} from "@/lib/i18n";
 import type { SettingsTab, ThemeMode, ThinkingLevel } from "@/lib/types";
 
-export const SETTINGS_TABS: { id: SettingsTab; label: string; icon: typeof Palette }[] = [
-  { id: "appearance", label: "Appearance", icon: Palette },
-  { id: "models", label: "Models", icon: Bot },
-  { id: "connection", label: "Connection", icon: Database },
-  { id: "workspace", label: "Workspace", icon: Wrench },
-  { id: "about", label: "About", icon: Info },
+export const SETTINGS_TABS: { id: SettingsTab; icon: typeof Palette }[] = [
+  { id: "appearance", icon: Palette },
+  { id: "models", icon: Bot },
+  { id: "connection", icon: Database },
+  { id: "workspace", icon: Wrench },
+  { id: "about", icon: Info },
 ];
 
 interface SettingsPanelProps {
@@ -31,6 +38,7 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
+  const { locale, changeLocale, t } = useI18n();
   const {
     theme,
     setTheme,
@@ -56,16 +64,16 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
   } = useWorkspace();
 
   const themeOptions: { id: ThemeMode; label: string; description: string; icon: typeof Sun }[] = [
-    { id: "light", label: "Light", description: "Warm alabaster & forest pine", icon: Sun },
-    { id: "dark", label: "Dark", description: "Warm obsidian & sage pine", icon: Moon },
-    { id: "system", label: "System", description: "Match your device setting", icon: Monitor },
+    { id: "light", label: t.settings.appearance.light, description: t.settings.appearance.lightDesc, icon: Sun },
+    { id: "dark", label: t.settings.appearance.dark, description: t.settings.appearance.darkDesc, icon: Moon },
+    { id: "system", label: t.settings.appearance.system, description: t.settings.appearance.systemDesc, icon: Monitor },
   ];
 
   return (
     <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
-      {/* Left nav tabs */}
-      <nav className="md:w-52 shrink-0 flex md:flex-col gap-1 overflow-x-auto p-3 md:p-4 border-b md:border-b-0 md:border-r border-border bg-sidebar/50">
-        {SETTINGS_TABS.map(({ id, label, icon: Icon }) => {
+      {/* Nav tabs */}
+      <nav className="md:w-52 shrink-0 flex md:flex-col gap-1 overflow-x-auto p-3 md:p-4 border-b md:border-b-0 md:border-e border-border bg-sidebar/50">
+        {SETTINGS_TABS.map(({ id, icon: Icon }) => {
           const active = activeTab === id;
           return (
             <button
@@ -79,26 +87,28 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
               }`}
             >
               <Icon className={`h-4 w-4 shrink-0 ${active ? "text-accent" : ""}`} />
-              <span>{label}</span>
+              <span>{t.settings.tabs[id]}</span>
             </button>
           );
         })}
       </nav>
 
-      {/* Right content pane */}
+      {/* Content pane */}
       <div className="flex-1 min-w-0 overflow-y-auto p-5 md:p-6 space-y-6">
         {activeTab === "appearance" && (
           <section className="space-y-6">
             <div>
-              <h2 className="text-lg font-semibold text-foreground">Appearance</h2>
+              <h2 className="text-lg font-semibold text-foreground">
+                {t.settings.appearance.title}
+              </h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Choose your color theme and default sidebar layout.
+                {t.settings.appearance.description}
               </p>
             </div>
 
             <div className="space-y-3">
               <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Theme
+                {t.settings.appearance.themeHeading}
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {themeOptions.map(({ id, label, description, icon: Icon }) => {
@@ -108,7 +118,7 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
                       key={id}
                       type="button"
                       onClick={() => setTheme(id)}
-                      className={`text-left p-4 rounded-xl border transition-all cursor-pointer ${
+                      className={`text-start p-4 rounded-xl border transition-all cursor-pointer ${
                         active
                           ? "border-accent bg-accent-soft"
                           : "border-border bg-card hover:bg-secondary/60"
@@ -127,11 +137,42 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
               </div>
             </div>
 
+            {/* Language section mirroring DeerFlow AppearanceSettingsPage */}
+            <div className="border-t border-border pt-6 space-y-3">
+              <div>
+                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-accent" />
+                  {t.settings.appearance.languageTitle}
+                </h3>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {t.settings.appearance.languageDescription}
+                </p>
+              </div>
+              <select
+                aria-label={t.settings.appearance.languageLabel}
+                value={locale}
+                onChange={(e) => {
+                  if (isLocale(e.target.value)) {
+                    changeLocale(e.target.value);
+                  }
+                }}
+                className="w-full sm:w-[220px] rounded-lg bg-background border border-border px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent cursor-pointer"
+              >
+                {SUPPORTED_LOCALES.map((code) => (
+                  <option key={code} value={code}>
+                    {TRANSLATIONS[code].locale.localName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="rounded-xl border border-border bg-card p-4 flex items-center justify-between gap-4">
               <div>
-                <p className="text-sm font-medium text-foreground">Collapsed sidebar</p>
+                <p className="text-sm font-medium text-foreground">
+                  {t.settings.appearance.collapsedSidebarTitle}
+                </p>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Show only the compact icon rail on desktop screens.
+                  {t.settings.appearance.collapsedSidebarDesc}
                 </p>
               </div>
               <button
@@ -144,8 +185,10 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-                    sidebarCollapsed ? "translate-x-5" : "translate-x-0"
+                  className={`absolute top-0.5 start-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                    sidebarCollapsed
+                      ? "translate-x-5 rtl:-translate-x-5"
+                      : "translate-x-0"
                   }`}
                 />
               </button>
@@ -156,9 +199,11 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
         {activeTab === "models" && (
           <section className="space-y-6">
             <div>
-              <h2 className="text-lg font-semibold text-foreground">Models</h2>
+              <h2 className="text-lg font-semibold text-foreground">
+                {t.settings.models.title}
+              </h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Configure the active LLM and reasoning effort for dispatch queries.
+                {t.settings.models.description}
               </p>
             </div>
 
@@ -168,7 +213,7 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
                   htmlFor="settings-model"
                   className="block text-xs font-medium text-foreground mb-1.5"
                 >
-                  Active model
+                  {t.settings.models.activeModel}
                 </label>
                 <select
                   id="settings-model"
@@ -179,7 +224,9 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
                 >
                   {models.length === 0 ? (
                     <option value="">
-                      {configError ? "Backend offline" : "Loading models..."}
+                      {configError
+                        ? t.settings.models.backendOffline
+                        : t.settings.models.loadingModels}
                     </option>
                   ) : (
                     models.map((spec) => (
@@ -202,7 +249,7 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
                     htmlFor="settings-thinking"
                     className="block text-xs font-medium text-foreground mb-1.5"
                   >
-                    Reasoning effort
+                    {t.settings.models.reasoningEffort}
                   </label>
                   <select
                     id="settings-thinking"
@@ -221,7 +268,9 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
               )}
 
               <div className="pt-3 border-t border-border flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Current runtime badge</span>
+                <span className="text-muted-foreground">
+                  {t.settings.models.currentBadge}
+                </span>
                 <code className="font-mono text-accent bg-accent-soft px-2 py-0.5 rounded">
                   {activeModelBadge}
                 </code>
@@ -233,15 +282,19 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
         {activeTab === "connection" && (
           <section className="space-y-6">
             <div>
-              <h2 className="text-lg font-semibold text-foreground">Connection</h2>
+              <h2 className="text-lg font-semibold text-foreground">
+                {t.settings.connection.title}
+              </h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Live backend health, vector store collection, and session diagnostics.
+                {t.settings.connection.description}
               </p>
             </div>
 
             <div className="rounded-xl border border-border bg-card divide-y divide-border">
               <div className="p-4 flex items-center justify-between gap-4 text-sm">
-                <span className="text-muted-foreground">FastAPI status</span>
+                <span className="text-muted-foreground">
+                  {t.settings.connection.fastapiStatus}
+                </span>
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ${
                     apiOnline === true
@@ -260,25 +313,35 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
                         : "bg-muted-foreground"
                     }`}
                   />
-                  {apiOnline === true ? "Online" : apiOnline === false ? "Offline" : "Checking"}
+                  {apiOnline === true
+                    ? t.common.online
+                    : apiOnline === false
+                    ? t.common.offline
+                    : t.common.checking}
                 </span>
               </div>
               <div className="p-4 flex items-center justify-between gap-4 text-sm">
-                <span className="text-muted-foreground">Environment</span>
+                <span className="text-muted-foreground">
+                  {t.settings.connection.environment}
+                </span>
                 <code className="font-mono text-xs text-foreground bg-secondary px-2 py-0.5 rounded">
                   {environment}
                 </code>
               </div>
               <div className="p-4 flex items-center justify-between gap-4 text-sm">
-                <span className="text-muted-foreground">Qdrant collection</span>
+                <span className="text-muted-foreground">
+                  {t.settings.connection.qdrantCollection}
+                </span>
                 <code className="font-mono text-xs text-accent bg-accent-soft px-2 py-0.5 rounded">
                   {qdrantCollection}
                 </code>
               </div>
               <div className="p-4 flex items-center justify-between gap-4 text-sm">
-                <span className="text-muted-foreground">Active thread ID</span>
+                <span className="text-muted-foreground">
+                  {t.settings.connection.activeThreadId}
+                </span>
                 <code className="font-mono text-xs text-foreground truncate max-w-[260px]">
-                  {threadId || "initializing..."}
+                  {threadId || t.settings.connection.initializing}
                 </code>
               </div>
             </div>
@@ -294,18 +357,22 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
         {activeTab === "workspace" && (
           <section className="space-y-6">
             <div>
-              <h2 className="text-lg font-semibold text-foreground">Workspace</h2>
+              <h2 className="text-lg font-semibold text-foreground">
+                {t.settings.workspace.title}
+              </h2>
               <p className="text-sm text-muted-foreground mt-1">
-                Manage your current dispatch session and locally saved chat history.
+                {t.settings.workspace.description}
               </p>
             </div>
 
             <div className="rounded-xl border border-border bg-card divide-y divide-border">
               <div className="p-4 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <p className="text-sm font-medium text-foreground">Reset active session</p>
+                  <p className="text-sm font-medium text-foreground">
+                    {t.settings.workspace.resetTitle}
+                  </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Starts a fresh thread ID and clears the current message view.
+                    {t.settings.workspace.resetDesc}
                   </p>
                 </div>
                 <button
@@ -314,17 +381,17 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
                   disabled={isStreaming}
                   className="px-3.5 py-2 rounded-lg text-xs font-medium bg-secondary hover:bg-muted border border-border text-foreground transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  New session
+                  {t.settings.workspace.newSession}
                 </button>
               </div>
 
               <div className="p-4 flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <p className="text-sm font-medium text-foreground">
-                    Clear saved chat history ({threads.length})
+                    {t.settings.workspace.clearHistoryTitle} ({threads.length})
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Permanently removes recent chats stored in this browser.
+                    {t.settings.workspace.clearHistoryDesc}
                   </p>
                 </div>
                 <button
@@ -334,7 +401,7 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-destructive/10 hover:bg-destructive/20 border border-destructive/30 text-destructive transition-colors cursor-pointer disabled:opacity-40"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Clear all
+                  {t.settings.workspace.clearAll}
                 </button>
               </div>
             </div>
@@ -349,25 +416,17 @@ export function SettingsPanel({ activeTab, onTabChange }: SettingsPanelProps) {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-foreground">
-                  Cold-Chain Dispatch Console
+                  {t.settings.about.title}
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Forward Deployed Engineering Workspace
+                  {t.settings.about.subtitle}
                 </p>
               </div>
             </div>
 
             <div className="rounded-xl border border-border bg-card p-5 space-y-3 text-sm text-muted-foreground leading-relaxed">
-              <p>
-                This frontend connects directly to the Cold-Chain Logistics FastAPI backend
-                using Server-Sent Events (SSE) for real-time agent reasoning, tool input/output
-                tracing, and compliance audit inspection.
-              </p>
-              <p>
-                The visual layout, warm alabaster light palette, collapsible icon sidebar,
-                floating composer, and tabbed settings dialog are inspired by the DeerFlow
-                frontend architecture, built directly inside this Next.js 16 + Tailwind CSS v4 app.
-              </p>
+              <p>{t.settings.about.paragraph1}</p>
+              <p>{t.settings.about.paragraph2}</p>
             </div>
           </section>
         )}
