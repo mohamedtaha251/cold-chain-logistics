@@ -5,12 +5,16 @@
 import { useState, type FormEvent } from "react";
 import {
   AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
   KeyRound,
   Loader2,
   Menu,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+
+const PAGE_SIZE = 10;
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { ApiError, fetchAuditLogs } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -28,21 +32,36 @@ export function AuditViewer() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [rows, setRows] = useState<AuditRow[] | null>(null);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [hasPrev, setHasPrev] = useState(false);
+  const [hasNext, setHasNext] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadLogs = async () => {
+  const loadLogs = async (targetPage = page) => {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchAuditLogs(username, password);
+      const data = await fetchAuditLogs(username, password, targetPage, PAGE_SIZE);
       setRows(data.rows);
+      setPage(data.page);
+      setTotal(data.total);
+      setTotalPages(data.total_pages);
+      setHasPrev(data.has_prev);
+      setHasNext(data.has_next);
       setAuthenticated(true);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setAuthenticated(false);
         setRows(null);
+        setTotal(0);
+        setPage(1);
+        setTotalPages(1);
+        setHasPrev(false);
+        setHasNext(false);
         setError(t.audit.unauthorized);
       } else {
         setError(err instanceof Error ? err.message : t.audit.loadFailed);
@@ -54,8 +73,11 @@ export function AuditViewer() {
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    void loadLogs();
+    void loadLogs(1);
   };
+
+  const startIndex = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const endIndex = Math.min(total, (page - 1) * PAGE_SIZE + (rows?.length ?? 0));
 
   return (
     <div className="flex flex-col h-full">
@@ -76,7 +98,7 @@ export function AuditViewer() {
         {authenticated && (
           <button
             type="button"
-            onClick={() => void loadLogs()}
+            onClick={() => void loadLogs(page)}
             disabled={loading}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-card border border-border hover:bg-secondary text-xs font-medium text-foreground transition-colors disabled:opacity-50 cursor-pointer"
           >
@@ -179,7 +201,7 @@ export function AuditViewer() {
                   {t.audit.authenticated}
                 </span>
                 <span>
-                  {rows.length} {t.audit.rowsLabel}
+                  {total} {t.audit.rowsLabel}
                 </span>
               </div>
 
@@ -188,46 +210,78 @@ export function AuditViewer() {
                   {t.audit.empty}
                 </p>
               ) : (
-                <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-                  <table className="w-full text-start text-xs border-collapse">
-                    <thead className="sticky top-0 bg-secondary text-foreground border-b border-border">
-                      <tr>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">LogID</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Timestamp</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">SessionID</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">NodeExecuted</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">ToolName</th>
-                        <th className="px-3 py-2.5 font-semibold">Content</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border text-foreground">
-                      {rows.map((row) => (
-                        <tr key={row.LogID} className="hover:bg-secondary/40 align-top">
-                          <td className="px-3 py-2.5 font-mono text-accent whitespace-nowrap">
-                            {row.LogID}
-                          </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground">
-                            {formatTimestamp(row.Timestamp)}
-                          </td>
-                          <td className="px-3 py-2.5 font-mono whitespace-nowrap">
-                            {row.SessionID}
-                          </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap">
-                            <span className="px-2 py-0.5 rounded bg-secondary border border-border font-mono">
-                              {row.NodeExecuted}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2.5 font-mono whitespace-nowrap">
-                            {row.ToolName}
-                          </td>
-                          <td className="px-3 py-2.5 font-mono text-[11px] max-w-md whitespace-pre-wrap break-words text-muted-foreground">
-                            {row.Content}
-                          </td>
+                <>
+                  <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+                    <table className="w-full text-start text-xs border-collapse">
+                      <thead className="sticky top-0 bg-secondary text-foreground border-b border-border">
+                        <tr>
+                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">LogID</th>
+                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Timestamp</th>
+                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">SessionID</th>
+                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">NodeExecuted</th>
+                          <th className="px-3 py-2.5 font-semibold whitespace-nowrap">ToolName</th>
+                          <th className="px-3 py-2.5 font-semibold">Content</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-border text-foreground">
+                        {rows.map((row) => (
+                          <tr key={row.LogID} className="hover:bg-secondary/40 align-top">
+                            <td className="px-3 py-2.5 font-mono text-accent whitespace-nowrap">
+                              {row.LogID}
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground">
+                              {formatTimestamp(row.Timestamp)}
+                            </td>
+                            <td className="px-3 py-2.5 font-mono whitespace-nowrap">
+                              {row.SessionID}
+                            </td>
+                            <td className="px-3 py-2.5 whitespace-nowrap">
+                              <span className="px-2 py-0.5 rounded bg-secondary border border-border font-mono">
+                                {row.NodeExecuted}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5 font-mono whitespace-nowrap">
+                              {row.ToolName}
+                            </td>
+                            <td className="px-3 py-2.5 font-mono text-[11px] max-w-md whitespace-pre-wrap break-words text-muted-foreground">
+                              {row.Content}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-secondary/30 text-xs text-muted-foreground">
+                    <span>
+                      {t.audit.showing} {startIndex}-{endIndex} {t.audit.of} {total}{" "}
+                      {t.audit.rowsLabel}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void loadLogs(page - 1)}
+                        disabled={!hasPrev || loading}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-card border border-border text-foreground font-medium hover:bg-secondary transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-180" />
+                        {t.audit.previous}
+                      </button>
+                      <span className="px-2 font-medium text-foreground whitespace-nowrap">
+                        {t.audit.page} {page} {t.audit.of} {totalPages}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void loadLogs(page + 1)}
+                        disabled={!hasNext || loading}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-card border border-border text-foreground font-medium hover:bg-secondary transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                      >
+                        {t.audit.next}
+                        <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" />
+                      </button>
+                    </div>
+                  </div>
+                </>
               )}
             </div>
           )}

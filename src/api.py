@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
@@ -80,6 +80,8 @@ class ChatRequest(BaseModel):
 class AuditRequest(BaseModel):
     username: str
     password: str
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=10, ge=1, le=100)
 
 
 # ==========================================
@@ -342,20 +344,34 @@ def chat_stream(payload: ChatRequest) -> StreamingResponse:
     )
 
 
-def _query_audit_rows(db_user: str, db_pass: str) -> dict[str, Any]:
-    """Read FDE_VIEWS.AgentAuditLog using a short-lived admin engine."""
+def _query_audit_rows(
+    db_user: str,
+    db_pass: str,
+    page: int = 1,
+    page_size: int = 10,
+) -> dict[str, Any]:
+    """Read a paginated slice of FDE_VIEWS.AgentAuditLog using a short-lived admin engine."""
     admin_engine = None
     try:
         admin_engine = get_admin_engine(db_user, db_pass)
         with admin_engine.connect() as conn:
+            total = int(
+                conn.execute(text("SELECT COUNT(*) FROM FDE_VIEWS.AgentAuditLog")).scalar() or 0
+            )
+            total_pages = max(1, (total + page_size - 1) // page_size)
+            current_page = min(page, total_pages)
+            offset = (current_page - 1) * page_size
+
             result = conn.execute(
                 text(
                     """
                     SELECT LogID, Timestamp, SessionID, NodeExecuted, ToolName, Content
                     FROM FDE_VIEWS.AgentAuditLog
-                    ORDER BY Timestamp DESC
+                    ORDER BY Timestamp DESC, LogID DESC
+                    OFFSET :offset ROWS FETCH NEXT :page_size ROWS ONLY
                     """
-                )
+                ),
+                {"offset": offset, "page_size": page_size},
             )
             columns = list(result.keys())
             rows = [
@@ -365,7 +381,16 @@ def _query_audit_rows(db_user: str, db_pass: str) -> dict[str, Any]:
                 }
                 for row in result.fetchall()
             ]
-        return {"rows": rows, "count": len(rows)}
+        return {
+            "rows": rows,
+            "count": len(rows),
+            "total": total,
+            "page": current_page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+            "has_prev": current_page > 1,
+            "has_next": current_page < total_pages,
+        }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Database Query Failed: {exc}") from exc
     finally:
@@ -374,8 +399,11 @@ def _query_audit_rows(db_user: str, db_pass: str) -> dict[str, Any]:
 
 
 @app.get("/api/audit")
-def get_audit_logs_as_admin() -> dict[str, Any]:
-    """Return audit logs for an authenticated admin session."""
+def get_audit_logs_as_admin(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+) -> dict[str, Any]:
+    """Return paginated audit logs for an authenticated admin session."""
     user = get_current_user()
     if settings.auth_enabled and (user is None or user.system_role != "admin"):
         raise HTTPException(status_code=403, detail="Administrator role required.")
@@ -383,12 +411,12 @@ def get_audit_logs_as_admin() -> dict[str, Any]:
     db_pass = os.getenv("SQL_ADMIN_PASSWORD") or ""
     if not (db_user and db_pass):
         raise HTTPException(status_code=500, detail="SQL_ADMIN_USER / SQL_ADMIN_PASSWORD not configured.")
-    return _query_audit_rows(db_user, db_pass)
+    return _query_audit_rows(db_user, db_pass, page=page, page_size=page_size)
 
 
 @app.post("/api/audit")
 def get_audit_logs(payload: AuditRequest) -> dict[str, Any]:
-    """Authenticate admin credentials and return FDE_VIEWS.AgentAuditLog rows."""
+    """Authenticate admin credentials and return paginated FDE_VIEWS.AgentAuditLog rows."""
     expected_user = os.getenv("SQL_ADMIN_USER") or ""
     expected_pass = os.getenv("SQL_ADMIN_PASSWORD") or ""
 
@@ -397,4 +425,9 @@ def get_audit_logs(payload: AuditRequest) -> dict[str, Any]:
     if not (user_ok and pass_ok):
         raise HTTPException(status_code=401, detail="Invalid Administrator Credentials.")
 
-    return _query_audit_rows(payload.username, payload.password)
+    return _query_audit_rows(
+        payload.username,
+        payload.password,
+        page=payload.page,
+        page_size=payload.page_size,
+    )

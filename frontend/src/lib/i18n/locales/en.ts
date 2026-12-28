@@ -161,5 +161,10 @@ export const en: Translations = {
     rowsLabel: "rows",
     empty:
       "No audit logs found in the database. Run a query in the Dispatch Console first.",
+    showing: "Showing",
+    of: "of",
+    page: "Page",
+    previous: "Previous",
+    next: "Next",
   },
 };

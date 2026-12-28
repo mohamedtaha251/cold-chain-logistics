@@ -155,13 +155,15 @@ export async function fetchModels(): Promise<ModelsResponse> {
 
 export async function fetchAuditLogs(
   username: string,
-  password: string
+  password: string,
+  page = 1,
+  pageSize = 10
 ): Promise<AuditResponse> {
   const res = await fetch(`${API_BASE_URL}/api/audit`, {
     method: "POST",
     credentials: "include",
     headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ username, password }),
+    body: JSON.stringify({ username, password, page, page_size: pageSize }),
   });
 
   if (!res.ok) {

@@ -152,5 +152,10 @@ export interface Translations {
     authenticated: string;
     rowsLabel: string;
     empty: string;
+    showing: string;
+    of: string;
+    page: string;
+    previous: string;
+    next: string;
   };
 }

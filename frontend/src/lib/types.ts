@@ -68,6 +68,12 @@ export interface AuditRow {
 export interface AuditResponse {
   rows: AuditRow[];
   count: number;
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  has_prev: boolean;
+  has_next: boolean;
 }
 
 export interface AuthUser {
