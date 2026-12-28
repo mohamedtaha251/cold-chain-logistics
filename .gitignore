@@ -9,7 +9,6 @@ frontend/.next/
 frontend/.env.local
 data/.jwt-secret
 data/auth_users.sqlite3
-.streamlit/
 
 
   
