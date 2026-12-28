@@ -1,29 +1,121 @@
 @import "tailwindcss";
 
-:root {
-  --background: #0b0e14;
-  --foreground: #e2e8f0;
-  --panel: #111622;
-  --border: #1e293b;
-  --accent: #38bdf8;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
+/* Light theme — exact DeerFlow warm alabaster & Deep Forest Pine tokens */
+:root {
+  --background: #faf9f6;
+  --foreground: #161614;
+  --card: #ffffff;
+  --card-foreground: #161614;
+  --popover: #ffffff;
+  --popover-foreground: #161614;
+  --primary: #1c5d4a;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f0ea;
+  --secondary-foreground: #36342f;
+  --muted: #ece9e1;
+  --muted-foreground: #5d5a52;
+  --accent: #1c5d4a;
+  --accent-foreground: #ffffff;
+  --accent-soft: #e6f2ee;
+  --destructive: #c93b3b;
+  --border: #e2ddd3;
+  --input: #e2ddd3;
+  --ring: #1c5d4a;
+  --sidebar: #f6f4ee;
+  --sidebar-foreground: #161614;
+  --sidebar-accent: #e6f2ee;
+  --sidebar-border: #e2ddd3;
+  --shadow-composer: 0 4px 24px -6px rgba(22, 22, 20, 0.07), 0 1px 3px rgba(22, 22, 20, 0.04);
+}
+
+/* Dark theme — warm obsidian & Luminous Sage Pine (inspired by deer-flow) */
+.dark {
+  --background: #171715;
+  --foreground: #f4f2ec;
+  --card: #20201d;
+  --card-foreground: #f4f2ec;
+  --popover: #20201d;
+  --popover-foreground: #f4f2ec;
+  --primary: #58b89c;
+  --primary-foreground: #10241d;
+  --secondary: #282723;
+  --secondary-foreground: #e6e3db;
+  --muted: #282723;
+  --muted-foreground: #a9a499;
+  --accent: #58b89c;
+  --accent-foreground: #10241d;
+  --accent-soft: rgba(88, 184, 156, 0.14);
+  --destructive: #e56b6b;
+  --border: #2e2d28;
+  --input: #3a3832;
+  --ring: #58b89c;
+  --sidebar: #141412;
+  --sidebar-foreground: #f4f2ec;
+  --sidebar-accent: #24231f;
+  --sidebar-border: #272622;
+  --shadow-composer: 0 8px 32px -12px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+html,
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Clean dark-mode styles for react-markdown assistant responses */
+.composer-shadow {
+  box-shadow: var(--shadow-composer);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--input);
+}
+
+/* Clean markdown styling for assistant responses */
 .markdown-body p {
-  margin-bottom: 0.65rem;
+  margin-bottom: 0.7rem;
 }
 .markdown-body p:last-child {
   margin-bottom: 0;
@@ -32,60 +124,84 @@ body {
 .markdown-body h2,
 .markdown-body h3 {
   font-weight: 600;
-  color: #f8fafc;
-  margin: 0.9rem 0 0.4rem;
+  color: var(--foreground);
+  margin: 1rem 0 0.45rem;
+  letter-spacing: -0.01em;
+}
+.markdown-body h1 {
+  font-size: 1.2rem;
+}
+.markdown-body h2 {
+  font-size: 1.05rem;
+}
+.markdown-body h3 {
+  font-size: 0.95rem;
 }
 .markdown-body ul,
 .markdown-body ol {
-  margin: 0.5rem 0 0.75rem 1.25rem;
+  margin: 0.5rem 0 0.75rem 1.35rem;
   list-style: revert;
 }
 .markdown-body li {
   margin-bottom: 0.25rem;
 }
+.markdown-body blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 0.9rem;
+  color: var(--muted-foreground);
+  margin: 0.75rem 0;
+}
 .markdown-body code {
-  background: #1e293b;
-  color: #38bdf8;
-  padding: 0.1rem 0.35rem;
-  border-radius: 0.25rem;
-  font-size: 0.85em;
+  background: var(--muted);
+  color: var(--accent);
+  padding: 0.12rem 0.38rem;
+  border-radius: 0.375rem;
+  font-size: 0.84em;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
 }
 .markdown-body pre {
-  background: #080b10;
-  border: 1px solid #1e293b;
-  border-radius: 0.5rem;
-  padding: 0.75rem;
+  background: var(--sidebar);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.85rem 1rem;
   overflow-x: auto;
-  margin: 0.6rem 0;
+  margin: 0.7rem 0;
 }
 .markdown-body pre code {
   background: transparent;
   padding: 0;
-  color: #e2e8f0;
+  color: var(--foreground);
+  font-size: 0.82rem;
 }
 .markdown-body strong {
-  color: #f8fafc;
+  color: var(--foreground);
+  font-weight: 600;
+}
+.markdown-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .markdown-body table {
   width: 100%;
   border-collapse: collapse;
-  margin: 0.75rem 0;
-  font-size: 0.85rem;
-  border: 1px solid #1e293b;
-  border-radius: 0.5rem;
+  margin: 0.85rem 0;
+  font-size: 0.84rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
   overflow: hidden;
 }
 .markdown-body th,
 .markdown-body td {
-  border: 1px solid #1e293b;
+  border: 1px solid var(--border);
   padding: 0.5rem 0.75rem;
   text-align: left;
 }
 .markdown-body th {
-  background: #0b0e14;
-  color: #38bdf8;
+  background: var(--secondary);
+  color: var(--foreground);
   font-weight: 600;
 }
 .markdown-body tr:nth-child(even) td {
-  background: rgba(15, 23, 42, 0.45);
+  background: color-mix(in srgb, var(--secondary) 40%, transparent);
 }

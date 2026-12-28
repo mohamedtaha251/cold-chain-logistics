@@ -1,71 +1,123 @@
 "use client";
 
-/** Renders chat history, collapsible tool input/output traces, markdown responses, and live status. */
+/** Editorial DeerFlow-style chat message list with collapsible tool traces and copy button. */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   AlertTriangle,
-  Bot,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Loader2,
-  User,
+  Snowflake,
   Wrench,
 } from "lucide-react";
 import type { ChatMessage, ToolTrace } from "@/lib/types";
 
-function TraceItem({ trace }: { trace: ToolTrace }) {
-  const [open, setOpen] = useState(false);
+function TraceAccordion({ traces, live = false }: { traces: ToolTrace[]; live?: boolean }) {
+  const [open, setOpen] = useState(live);
 
-  if (trace.type === "tool_input") {
-    return (
-      <div className="rounded-lg border border-[#1E293B] bg-[#0B0E14] overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800/60 transition-colors cursor-pointer"
-        >
-          {open ? (
-            <ChevronDown className="h-3.5 w-3.5 text-[#38BDF8] shrink-0" />
-          ) : (
-            <ChevronRight className="h-3.5 w-3.5 text-[#38BDF8] shrink-0" />
-          )}
-          <Wrench className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-          <span className="font-medium">Tool Input:</span>
-          <code className="text-[#38BDF8] font-mono">{trace.name}</code>
-        </button>
-        {open && (
-          <pre className="p-3 text-xs font-mono text-slate-200 bg-[#080B10] border-t border-[#1E293B] overflow-x-auto max-h-72">
-            {JSON.stringify(trace.args, null, 2)}
-          </pre>
-        )}
-      </div>
-    );
-  }
+  if (traces.length === 0) return null;
+
+  const toolCalls = traces.filter((t) => t.type === "tool_input").length;
+  const label =
+    toolCalls > 0
+      ? `${toolCalls} tool ${toolCalls === 1 ? "call" : "calls"} executed`
+      : `${traces.length} trace ${traces.length === 1 ? "step" : "steps"}`;
 
   return (
-    <div className="rounded-lg border border-[#1E293B] bg-[#0B0E14] overflow-hidden">
+    <div className="mb-3 rounded-xl border border-border bg-secondary/50 overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800/60 transition-colors cursor-pointer"
+        className="w-full flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
       >
         {open ? (
-          <ChevronDown className="h-3.5 w-3.5 text-[#38BDF8] shrink-0" />
+          <ChevronDown className="h-3.5 w-3.5 text-accent shrink-0" />
         ) : (
-          <ChevronRight className="h-3.5 w-3.5 text-[#38BDF8] shrink-0" />
+          <ChevronRight className="h-3.5 w-3.5 text-accent shrink-0" />
         )}
-        <span className="font-medium text-emerald-300">Tool Output:</span>
-        <code className="text-[#38BDF8] font-mono">{trace.name}</code>
+        <Wrench className="h-3.5 w-3.5 text-accent shrink-0" />
+        <span className="font-medium">{label}</span>
+        {live && <Loader2 className="h-3 w-3 ml-auto animate-spin text-accent" />}
       </button>
+
       {open && (
-        <pre className="p-3 text-xs font-mono text-slate-300 bg-[#080B10] border-t border-[#1E293B] overflow-x-auto max-h-72 whitespace-pre-wrap">
-          {trace.content}
+        <div className="border-t border-border divide-y divide-border bg-background/60">
+          {traces.map((trace, idx) => (
+            <TraceRow key={idx} trace={trace} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TraceRow({ trace }: { trace: ToolTrace }) {
+  const [expanded, setExpanded] = useState(false);
+  const isInput = trace.type === "tool_input";
+
+  return (
+    <div className="text-xs">
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-secondary/60 transition-colors cursor-pointer"
+      >
+        {expanded ? (
+          <ChevronDown className="h-3 w-3 text-muted-foreground shrink-0" />
+        ) : (
+          <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0" />
+        )}
+        <span className={isInput ? "text-amber-500 font-medium" : "text-emerald-500 font-medium"}>
+          {isInput ? "Input" : "Output"}
+        </span>
+        <code className="font-mono text-foreground truncate">{trace.name}</code>
+      </button>
+      {expanded && (
+        <pre className="px-3 pb-3 pt-1 text-[11px] font-mono text-muted-foreground overflow-x-auto max-h-64 whitespace-pre-wrap">
+          {isInput ? JSON.stringify(trace.args, null, 2) : trace.content}
         </pre>
       )}
     </div>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      // Ignore clipboard permission errors.
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      title="Copy response"
+      className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors cursor-pointer"
+    >
+      {copied ? (
+        <>
+          <Check className="h-3.5 w-3.5 text-emerald-500" />
+          <span>Copied</span>
+        </>
+      ) : (
+        <>
+          <Copy className="h-3.5 w-3.5" />
+          <span>Copy</span>
+        </>
+      )}
+    </button>
   );
 }
 
@@ -82,97 +134,81 @@ export function ChatMessages({
   statusLabel,
   liveTraces,
 }: ChatMessagesProps) {
-  if (messages.length === 0 && !isStreaming) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center text-center px-6 py-12">
-        <div className="h-12 w-12 rounded-xl bg-[#38BDF8]/10 border border-[#38BDF8]/30 flex items-center justify-center mb-4">
-          <Bot className="h-6 w-6 text-[#38BDF8]" />
-        </div>
-        <h2 className="text-base font-semibold text-slate-100">
-          Dispatch Console Ready
-        </h2>
-        <p className="mt-1.5 text-sm text-slate-400 max-w-md">
-          Query fleet telemetry, corridor updates, or compliance thresholds. Tool
-          inputs, raw outputs, and reasoning status stream live.
-        </p>
-      </div>
-    );
-  }
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, isStreaming, liveTraces.length]);
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
-      {messages.map((msg) => {
-        const isUser = msg.role === "user";
-        return (
-          <div
-            key={msg.id}
-            className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}
-          >
-            {!isUser && (
-              <div className="h-8 w-8 rounded-lg bg-[#38BDF8]/15 border border-[#38BDF8]/30 flex items-center justify-center shrink-0 mt-0.5">
-                <Bot className="h-4 w-4 text-[#38BDF8]" />
+    <div className="flex-1 overflow-y-auto px-4 md:px-6 py-6">
+      <div className="max-w-3xl mx-auto space-y-6">
+        {messages.map((msg) => {
+          const isUser = msg.role === "user";
+
+          if (isUser) {
+            return (
+              <div key={msg.id} className="flex justify-end">
+                <div className="max-w-[82%] rounded-2xl bg-secondary border border-border px-4 py-2.5 text-[15px] text-foreground whitespace-pre-wrap leading-relaxed">
+                  {msg.content}
+                </div>
               </div>
-            )}
+            );
+          }
 
-            <div
-              className={`max-w-3xl w-full rounded-xl px-4 py-3 border ${
-                isUser
-                  ? "bg-[#162032] border-[#38BDF8]/30 text-slate-100 w-auto max-w-xl"
-                  : "bg-[#111622] border-[#1E293B] text-slate-200 space-y-3"
-              }`}
-            >
-              {!isUser && msg.traces && msg.traces.length > 0 && (
-                <div className="space-y-2">
-                  {msg.traces.map((trace, idx) => (
-                    <TraceItem key={`${msg.id}-trace-${idx}`} trace={trace} />
-                  ))}
-                </div>
-              )}
+          return (
+            <div key={msg.id} className="group flex gap-3 items-start">
+              <div className="h-7 w-7 rounded-lg bg-accent-soft border border-accent/25 flex items-center justify-center shrink-0 mt-0.5">
+                <Snowflake className="h-3.5 w-3.5 text-accent" />
+              </div>
 
-              {msg.error ? (
-                <div className="flex items-start gap-2 text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg p-3">
-                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>{msg.error}</span>
-                </div>
-              ) : isUser ? (
-                <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-              ) : (
-                <div className="markdown-body text-sm leading-relaxed">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                </div>
+              <div className="flex-1 min-w-0">
+                {msg.traces && msg.traces.length > 0 && (
+                  <TraceAccordion traces={msg.traces} />
+                )}
+
+                {msg.error ? (
+                  <div className="flex items-start gap-2 text-sm text-destructive bg-destructive/10 border border-destructive/30 rounded-xl p-3.5">
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{msg.error}</span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="markdown-body text-[15px] text-foreground leading-relaxed">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {msg.content}
+                      </ReactMarkdown>
+                    </div>
+                    <div className="mt-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                      <CopyButton text={msg.content} />
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Live streaming assistant state */}
+        {isStreaming && (
+          <div className="flex gap-3 items-start">
+            <div className="h-7 w-7 rounded-lg bg-accent-soft border border-accent/25 flex items-center justify-center shrink-0 mt-0.5">
+              <Loader2 className="h-3.5 w-3.5 text-accent animate-spin" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="inline-flex items-center gap-2 text-xs font-medium text-accent mb-2.5">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent animate-pulse" />
+                <span>{statusLabel || "Thinking..."}</span>
+              </div>
+              {liveTraces.length > 0 && (
+                <TraceAccordion traces={liveTraces} live />
               )}
             </div>
+          </div>
+        )}
 
-            {isUser && (
-              <div className="h-8 w-8 rounded-lg bg-slate-800 border border-[#1E293B] flex items-center justify-center shrink-0 mt-0.5">
-                <User className="h-4 w-4 text-slate-300" />
-              </div>
-            )}
-          </div>
-        );
-      })}
-
-      {/* Live streaming indicator + traces */}
-      {isStreaming && (
-        <div className="flex gap-3 justify-start">
-          <div className="h-8 w-8 rounded-lg bg-[#38BDF8]/15 border border-[#38BDF8]/30 flex items-center justify-center shrink-0 mt-0.5">
-            <Loader2 className="h-4 w-4 text-[#38BDF8] animate-spin" />
-          </div>
-          <div className="max-w-3xl w-full rounded-xl px-4 py-3 bg-[#111622] border border-[#38BDF8]/30 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#38BDF8]">
-              <span className="h-2 w-2 rounded-full bg-[#38BDF8] animate-pulse" />
-              <span>{statusLabel || "Initializing Core Reasoner Node..."}</span>
-            </div>
-            {liveTraces.length > 0 && (
-              <div className="space-y-2">
-                {liveTraces.map((trace, idx) => (
-                  <TraceItem key={`live-trace-${idx}`} trace={trace} />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+        <div ref={bottomRef} />
+      </div>
     </div>
   );
 }

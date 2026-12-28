@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "FDE Supply Chain Dispatch Console",
-  description: "Cold-Chain Logistics AI Dispatch Console and Audit Log Viewer",
+  title: "Cold-Chain Dispatch Console",
+  description: "Cold-Chain Logistics AI Dispatch Console, Audit Logs, and Settings",
 };
 
 export default function RootLayout({
@@ -25,13 +25,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full bg-[#0B0E14] text-slate-100">
+      <body className="min-h-full bg-background text-foreground">
         <WorkspaceProvider>
-          <div className="flex min-h-screen">
+          <div className="flex h-screen overflow-hidden">
             <Sidebar />
-            <main className="flex-1 flex flex-col min-w-0 bg-[#0B0E14]">
+            <main className="flex-1 flex flex-col min-w-0 bg-background overflow-hidden">
               {children}
             </main>
           </div>

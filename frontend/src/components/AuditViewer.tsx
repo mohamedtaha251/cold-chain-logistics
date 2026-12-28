@@ -7,9 +7,11 @@ import {
   AlertTriangle,
   KeyRound,
   Loader2,
+  Menu,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
+import { useWorkspace } from "@/context/WorkspaceContext";
 import { ApiError, fetchAuditLogs } from "@/lib/api";
 import type { AuditRow } from "@/lib/types";
 
@@ -20,6 +22,7 @@ function formatTimestamp(ts: string): string {
 }
 
 export function AuditViewer() {
+  const { setMobileSidebarOpen } = useWorkspace();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [rows, setRows] = useState<AuditRow[] | null>(null);
@@ -53,16 +56,19 @@ export function AuditViewer() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-6xl w-full mx-auto">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-100 flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-[#38BDF8]" />
-            Enterprise Agent Audit Trail
-          </h2>
-          <p className="text-sm text-slate-400 mt-1">
-            Secure database inspection of <code className="text-[#38BDF8]">FDE_VIEWS.AgentAuditLog</code>
-          </p>
+    <div className="flex flex-col h-full">
+      <header className="h-14 px-4 md:px-6 border-b border-border/70 bg-background/80 backdrop-blur-sm flex items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileSidebarOpen(true)}
+            aria-label="Open sidebar"
+            className="md:hidden h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <ShieldCheck className="h-4 w-4 text-accent shrink-0" />
+          <h1 className="text-sm font-semibold text-foreground">Security & Audit Logs</h1>
         </div>
 
         {authenticated && (
@@ -70,135 +76,157 @@ export function AuditViewer() {
             type="button"
             onClick={() => void loadLogs()}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-[#111622] border border-[#1E293B] hover:border-[#38BDF8]/50 text-xs font-medium text-slate-200 transition-colors disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-card border border-border hover:bg-secondary text-xs font-medium text-foreground transition-colors disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh Logs
+            Refresh
           </button>
         )}
-      </div>
+      </header>
 
-      {/* Admin Login Gate */}
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-xl bg-[#111622] border border-[#1E293B] p-5 space-y-4"
-      >
-        <div className="flex items-center gap-2 text-sm font-medium text-slate-200">
-          <KeyRound className="h-4 w-4 text-[#38BDF8]" />
-          Database Authorization Gate
-        </div>
-        <p className="text-xs text-slate-400">
-          Enter administrative credentials configured as{" "}
-          <code className="text-[#38BDF8]">SQL_ADMIN_USER</code> and{" "}
-          <code className="text-[#38BDF8]">SQL_ADMIN_PASSWORD</code> in the backend{" "}
-          <code className="text-[#38BDF8]">.env</code>.
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="flex-1 overflow-y-auto p-4 md:p-6">
+        <div className="max-w-6xl w-full mx-auto space-y-6">
           <div>
-            <label htmlFor="audit-user" className="block text-xs text-slate-300 mb-1.5">
-              Admin Username
-            </label>
-            <input
-              id="audit-user"
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              autoComplete="username"
-              className="w-full rounded-lg bg-[#0B0E14] border border-[#1E293B] px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-[#38BDF8]"
-            />
-          </div>
-          <div>
-            <label htmlFor="audit-pass" className="block text-xs text-slate-300 mb-1.5">
-              Admin Password
-            </label>
-            <input
-              id="audit-pass"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              autoComplete="current-password"
-              className="w-full rounded-lg bg-[#0B0E14] border border-[#1E293B] px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-[#38BDF8]"
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#38BDF8] hover:bg-[#38BDF8]/90 text-[#0B0E14] font-semibold text-sm px-4 py-2 transition-colors disabled:opacity-50 cursor-pointer"
-        >
-          {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-          Authenticate & Load Logs
-        </button>
-      </form>
-
-      {error && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 p-3.5 text-sm text-rose-200">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {authenticated && rows && (
-        <div className="rounded-xl bg-[#111622] border border-[#1E293B] overflow-hidden">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[#1E293B] text-xs text-slate-400">
-            <span className="text-emerald-300 font-medium">
-              Authenticated as Admin
-            </span>
-            <span>{rows.length} rows</span>
-          </div>
-
-          {rows.length === 0 ? (
-            <p className="p-6 text-sm text-slate-400 text-center">
-              No audit logs found in the database. Run a query in the Dispatch Console first.
+            <h2 className="text-xl font-semibold text-foreground">
+              Enterprise Agent Audit Trail
+            </h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              Secure database inspection of{" "}
+              <code className="text-accent font-mono text-xs bg-accent-soft px-1.5 py-0.5 rounded">
+                FDE_VIEWS.AgentAuditLog
+              </code>
             </p>
-          ) : (
-            <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="sticky top-0 bg-[#0B0E14] text-slate-300 border-b border-[#1E293B]">
-                  <tr>
-                    <th className="px-3 py-2.5 font-semibold whitespace-nowrap">LogID</th>
-                    <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Timestamp</th>
-                    <th className="px-3 py-2.5 font-semibold whitespace-nowrap">SessionID</th>
-                    <th className="px-3 py-2.5 font-semibold whitespace-nowrap">NodeExecuted</th>
-                    <th className="px-3 py-2.5 font-semibold whitespace-nowrap">ToolName</th>
-                    <th className="px-3 py-2.5 font-semibold">Content</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1E293B] text-slate-300">
-                  {rows.map((row) => (
-                    <tr key={row.LogID} className="hover:bg-slate-800/40 align-top">
-                      <td className="px-3 py-2.5 font-mono text-[#38BDF8] whitespace-nowrap">
-                        {row.LogID}
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap text-slate-400">
-                        {formatTimestamp(row.Timestamp)}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono whitespace-nowrap">
-                        {row.SessionID}
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded bg-slate-800 border border-[#1E293B] font-mono">
-                          {row.NodeExecuted}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 font-mono whitespace-nowrap text-slate-200">
-                        {row.ToolName}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-[11px] max-w-md whitespace-pre-wrap break-words text-slate-300">
-                        {row.Content}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          </div>
+
+          {/* Admin Login Gate */}
+          <form
+            onSubmit={handleSubmit}
+            className="rounded-2xl bg-card border border-border p-5 space-y-4 composer-shadow"
+          >
+            <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <KeyRound className="h-4 w-4 text-accent" />
+              Database Authorization Gate
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Enter administrative credentials configured as{" "}
+              <code className="text-accent font-mono">SQL_ADMIN_USER</code> and{" "}
+              <code className="text-accent font-mono">SQL_ADMIN_PASSWORD</code> in the backend{" "}
+              <code className="text-accent font-mono">.env</code>.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="audit-user"
+                  className="block text-xs font-medium text-foreground mb-1.5"
+                >
+                  Admin Username
+                </label>
+                <input
+                  id="audit-user"
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                  autoComplete="username"
+                  className="w-full rounded-lg bg-background border border-border px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="audit-pass"
+                  className="block text-xs font-medium text-foreground mb-1.5"
+                >
+                  Admin Password
+                </label>
+                <input
+                  id="audit-pass"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  className="w-full rounded-lg bg-background border border-border px-3 py-2 text-sm text-foreground focus:outline-none focus:border-accent"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary hover:opacity-90 text-primary-foreground font-semibold text-sm px-4 py-2 transition-opacity disabled:opacity-50 cursor-pointer"
+            >
+              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+              Authenticate & Load Logs
+            </button>
+          </form>
+
+          {error && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 text-sm text-destructive">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {authenticated && rows && (
+            <div className="rounded-2xl bg-card border border-border overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-border text-xs text-muted-foreground">
+                <span className="text-emerald-500 font-medium">
+                  Authenticated as Admin
+                </span>
+                <span>{rows.length} rows</span>
+              </div>
+
+              {rows.length === 0 ? (
+                <p className="p-6 text-sm text-muted-foreground text-center">
+                  No audit logs found in the database. Run a query in the Dispatch Console first.
+                </p>
+              ) : (
+                <div className="overflow-x-auto max-h-[600px] overflow-y-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead className="sticky top-0 bg-secondary text-foreground border-b border-border">
+                      <tr>
+                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">LogID</th>
+                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Timestamp</th>
+                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">SessionID</th>
+                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">NodeExecuted</th>
+                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">ToolName</th>
+                        <th className="px-3 py-2.5 font-semibold">Content</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border text-foreground">
+                      {rows.map((row) => (
+                        <tr key={row.LogID} className="hover:bg-secondary/40 align-top">
+                          <td className="px-3 py-2.5 font-mono text-accent whitespace-nowrap">
+                            {row.LogID}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground">
+                            {formatTimestamp(row.Timestamp)}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono whitespace-nowrap">
+                            {row.SessionID}
+                          </td>
+                          <td className="px-3 py-2.5 whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded bg-secondary border border-border font-mono">
+                              {row.NodeExecuted}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 font-mono whitespace-nowrap">
+                            {row.ToolName}
+                          </td>
+                          <td className="px-3 py-2.5 font-mono text-[11px] max-w-md whitespace-pre-wrap break-words text-muted-foreground">
+                            {row.Content}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

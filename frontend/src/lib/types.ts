@@ -1,6 +1,8 @@
-/** Shared TypeScript interfaces matching the FastAPI backend responses. */
+/** Shared TypeScript interfaces matching the FastAPI backend responses and UI state. */
 
 export type ThinkingLevel = "low" | "medium" | "high" | "xhigh";
+
+export type ThemeMode = "light" | "dark" | "system";
 
 export interface HealthResponse {
   status: string;
@@ -34,6 +36,14 @@ export interface ChatMessage {
   content: string;
   traces?: ToolTrace[];
   error?: string;
+}
+
+export interface ChatThread {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: ChatMessage[];
+  firstTurn: boolean;
 }
 
 export interface ChatRequestPayload {
