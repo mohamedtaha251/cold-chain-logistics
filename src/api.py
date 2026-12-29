@@ -34,6 +34,7 @@ from src.auth.router import router as auth_router
 from src.config import get_settings
 from src.db import get_admin_engine, get_audit_engine
 from src.llm_registry import THINKING_LEVELS, list_available_models
+from src.mcp.router import router as mcp_router
 from src.orchestrator import fde_agent
 
 settings = get_settings()
@@ -64,6 +65,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth_router)
+app.include_router(mcp_router)
 
 
 # ==========================================

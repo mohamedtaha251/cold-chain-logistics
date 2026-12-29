@@ -6,6 +6,8 @@ import type {
   AuthUser,
   ChatRequestPayload,
   HealthResponse,
+  MCPConfig,
+  MCPServerConfig,
   ModelsResponse,
   SetupStatusResponse,
 } from "./types";
@@ -270,4 +272,67 @@ export async function streamChat(
   if (buffer.trim()) {
     dispatchFrame(buffer);
   }
+}
+
+// ── MCP Config API ────────────────────────────────────────────────────────
+
+export async function fetchMCPConfig(): Promise<MCPConfig> {
+  const res = await fetch(`${API_BASE_URL}/api/mcp/config`, {
+    cache: "no-store",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Failed to load MCP servers (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function saveMCPServer(
+  serverName: string,
+  server: MCPServerConfig
+): Promise<MCPConfig> {
+  const res = await fetch(`${API_BASE_URL}/api/mcp/config/server`, {
+    method: "PUT",
+    credentials: "include",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ server_name: serverName, server }),
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Failed to save MCP server (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function toggleMCPServer(
+  serverName: string,
+  enabled: boolean
+): Promise<MCPConfig> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/mcp/config/servers/${encodeURIComponent(serverName)}/state`,
+    {
+      method: "PATCH",
+      credentials: "include",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ enabled }),
+    }
+  );
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Failed to toggle MCP server (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function deleteMCPServer(serverName: string): Promise<MCPConfig> {
+  const res = await fetch(
+    `${API_BASE_URL}/api/mcp/config/servers/${encodeURIComponent(serverName)}`,
+    {
+      method: "DELETE",
+      credentials: "include",
+      headers: authHeaders(),
+    }
+  );
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Failed to delete MCP server (${res.status})`));
+  }
+  return res.json();
 }

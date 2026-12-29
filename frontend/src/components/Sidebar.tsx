@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Blocks,
   ChevronsUpDown,
   Info,
   LogOut,
@@ -192,6 +193,22 @@ export function Sidebar() {
         >
           <ShieldCheck className="h-4 w-4 shrink-0" />
           {!collapsed && <span className="truncate">{t.sidebar.auditLogs}</span>}
+        </Link>
+
+        <Link
+          href="/mcp"
+          onClick={() => setMobileSidebarOpen(false)}
+          title="MCP Tools"
+          className={`flex items-center gap-2.5 rounded-lg text-sm transition-colors ${
+            collapsed ? "h-10 w-10 justify-center" : "w-full px-3 py-2"
+          } ${
+            pathname === "/mcp"
+              ? "bg-sidebar-accent text-foreground font-medium"
+              : "text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+          }`}
+        >
+          <Blocks className="h-4 w-4 shrink-0" />
+          {!collapsed && <span className="truncate">MCP Tools</span>}
         </Link>
       </div>
 

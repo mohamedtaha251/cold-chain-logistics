@@ -94,3 +94,20 @@ export interface AuthSessionResponse {
   user: AuthUser;
   expires_in: number;
 }
+
+export type MCPTransport = "stdio" | "http" | "sse";
+
+export interface MCPServerConfig {
+  enabled: boolean;
+  transport: MCPTransport;
+  description: string;
+  command: string;
+  args: string[];
+  url: string;
+  headers: Record<string, string>;
+  env: Record<string, string>;
+}
+
+export interface MCPConfig {
+  mcp_servers: Record<string, MCPServerConfig>;
+}
