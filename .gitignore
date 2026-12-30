@@ -2,11 +2,12 @@
 __pycache__/
 *.py[cod]
 local/
-frontend/node_modules/
+node_modules/
 frontend/.next/
 frontend/.env.local
 data/.jwt-secret
 data/auth_users.sqlite3
+data/*.sqlite3*
 data/mcp_servers.json
 
 
