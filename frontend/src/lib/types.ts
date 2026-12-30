@@ -44,8 +44,17 @@ export interface ChatThread {
   id: string;
   title: string;
   updatedAt: number;
+}
+
+export interface ThreadSummary {
+  id: string;
+  title: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ThreadDetail extends ThreadSummary {
   messages: ChatMessage[];
-  firstTurn: boolean;
 }
 
 export interface ChatRequestPayload {

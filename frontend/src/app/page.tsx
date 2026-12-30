@@ -19,6 +19,7 @@ export default function DispatchConsolePage() {
     setFirstTurn,
     messages,
     setMessages,
+    refreshThreads,
     selectedModelId,
     thinkingLevel,
     activeModelBadge,
@@ -110,6 +111,7 @@ export default function DispatchConsolePage() {
           errorMessage || (!finalContent ? t.chat.noResponse : undefined),
       },
     ]);
+    void refreshThreads();
   };
 
   const promptSuggestions = [

@@ -1,13 +1,15 @@
+import sqlite3
 import sys
+import threading
 from pathlib import Path
 from typing import Annotated, TypedDict
 
 from langchain_core.messages import BaseMessage, SystemMessage
 from langchain_core.runnables import Runnable, RunnableConfig
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import StateGraph, START
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
-from langgraph.checkpoint.memory import MemorySaver
 
 # ==========================================
 # 1. SETUP & PATH RESOLUTION
@@ -59,6 +61,46 @@ def reasoning_node(state: AgentState, config: RunnableConfig):
     return {"messages": [response]}
 
 
+def resolve_checkpoint_db_path() -> Path:
+    """Resolve the SQLite file path for LangGraph checkpoints and thread metadata."""
+    from src.conversations.store import resolve_checkpoint_db_path as _resolve
+
+    return _resolve()
+
+
+_CHECKPOINT_LOCK = threading.Lock()
+_CHECKPOINT_CONN: sqlite3.Connection | None = None
+_CHECKPOINTER: SqliteSaver | None = None
+
+
+def get_checkpointer() -> SqliteSaver:
+    """Return the singleton persistent SqliteSaver backed by disk."""
+    global _CHECKPOINT_CONN, _CHECKPOINTER
+    if _CHECKPOINTER is not None:
+        return _CHECKPOINTER
+    with _CHECKPOINT_LOCK:
+        if _CHECKPOINTER is None:
+            db_path = resolve_checkpoint_db_path()
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            conn = sqlite3.connect(str(db_path), check_same_thread=False, timeout=15)
+            conn.execute("PRAGMA journal_mode=WAL;")
+            saver = SqliteSaver(conn)
+            saver.setup()
+            _CHECKPOINT_CONN = conn
+            _CHECKPOINTER = saver
+    return _CHECKPOINTER
+
+
+def close_checkpointer() -> None:
+    """Close the SQLite checkpointer connection cleanly on process shutdown."""
+    global _CHECKPOINT_CONN, _CHECKPOINTER
+    with _CHECKPOINT_LOCK:
+        if _CHECKPOINT_CONN is not None:
+            _CHECKPOINT_CONN.close()
+        _CHECKPOINT_CONN = None
+        _CHECKPOINTER = None
+
+
 print("Compiling LangGraph FDE Orchestrator...")
 graph_builder = StateGraph(AgentState)
 graph_builder.add_node("reasoner", reasoning_node)
@@ -68,7 +110,7 @@ graph_builder.add_edge(START, "reasoner")
 graph_builder.add_conditional_edges("reasoner", tools_condition)
 graph_builder.add_edge("tools", "reasoner")
 
-fde_agent = graph_builder.compile(checkpointer=MemorySaver())
+fde_agent = graph_builder.compile(checkpointer=get_checkpointer())
 
 
 # ==========================================

@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -32,13 +33,25 @@ from src.auth.context import get_current_user
 from src.auth.middleware import AuthMiddleware, CSRFMiddleware
 from src.auth.router import router as auth_router
 from src.config import get_settings
+from src.conversations.router import active_user_id, router as threads_router
+from src.conversations.store import get_thread_store
 from src.db import get_admin_engine, get_audit_engine
 from src.llm_registry import THINKING_LEVELS, list_available_models
 from src.mcp.router import router as mcp_router
-from src.orchestrator import fde_agent
+from src.orchestrator import close_checkpointer, fde_agent, get_checkpointer
 
 settings = get_settings()
 log_engine = get_audit_engine()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """Initialize persistent checkpointer and thread store; close cleanly on shutdown."""
+    get_checkpointer()
+    get_thread_store()
+    yield
+    close_checkpointer()
+
 
 # ==========================================
 # 2. FASTAPI APP & CORS CONFIGURATION
@@ -47,6 +60,7 @@ app = FastAPI(
     title="Cold-Chain Logistics FDE API",
     description="FastAPI + SSE backend for the Cold-Chain Dispatch Console and Audit Logs.",
     version="1.0.0",
+    lifespan=_lifespan,
 )
 
 # Comma-separated list of allowed frontend origins (defaults to local Next.js dev server)
@@ -66,6 +80,7 @@ app.add_middleware(
 )
 app.include_router(auth_router)
 app.include_router(mcp_router)
+app.include_router(threads_router)
 
 
 # ==========================================
@@ -212,6 +227,10 @@ def get_models() -> dict[str, Any]:
 def chat_stream(payload: ChatRequest) -> StreamingResponse:
     """Stream LangGraph agent execution traces and final answer over SSE."""
     active_spec, active_thinking = _resolve_model(payload.model_id, payload.thinking_level)
+    user_id = active_user_id()
+
+    if get_thread_store().upsert(payload.thread_id, user_id, payload.message) is None:
+        raise HTTPException(status_code=404, detail="Thread not found.")
 
     thread_config = {
         "configurable": {
@@ -221,7 +240,9 @@ def chat_stream(payload: ChatRequest) -> StreamingResponse:
         }
     }
 
-    if payload.first_turn:
+    existing_state = fde_agent.get_state({"configurable": {"thread_id": payload.thread_id}})
+    has_history = bool(existing_state and (existing_state.values or {}).get("messages"))
+    if not has_history:
         turn_messages = [
             SystemMessage(content=_load_system_prompt()),
             HumanMessage(content=payload.message),

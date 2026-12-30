@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 local/
 node_modules/
+.DS_Store
 frontend/.next/
 frontend/.env.local
 data/.jwt-secret

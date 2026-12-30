@@ -12,7 +12,14 @@ import {
   type ReactNode,
 } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { fetchHealth, fetchModels } from "@/lib/api";
+import {
+  clearThreadsApi,
+  deleteThreadApi,
+  fetchHealth,
+  fetchModels,
+  fetchThreadDetail,
+  fetchThreads,
+} from "@/lib/api";
 import type {
   ChatMessage,
   ChatThread,
@@ -22,9 +29,25 @@ import type {
   ThinkingLevel,
 } from "@/lib/types";
 
-const THREADS_STORAGE_KEY = "ccl.threads.v1";
 const THEME_STORAGE_KEY = "ccl.theme.v2";
 const SIDEBAR_STORAGE_KEY = "ccl.sidebarCollapsed.v1";
+
+function readThreadIdFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  const id = new URLSearchParams(window.location.search).get("thread")?.trim();
+  return id || null;
+}
+
+function syncThreadIdToUrl(id: string | null): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (id) {
+    url.searchParams.set("thread", id);
+  } else {
+    url.searchParams.delete("thread");
+  }
+  window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+}
 
 function generateUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -50,6 +73,7 @@ interface WorkspaceContextValue {
   messages: ChatMessage[];
   setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
   threads: ChatThread[];
+  refreshThreads: () => Promise<void>;
   selectThread: (id: string) => void;
   deleteThread: (id: string) => void;
   clearAllThreads: () => void;
@@ -124,12 +148,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSettingsOpen(false);
   }, []);
 
-  // Hydrate client-only state (thread ID, saved threads, theme, sidebar state).
+  // Hydrate client-only UI preferences and restore ?thread=<id> on refresh.
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      setThreadId(generateUuid());
+      const urlThreadId = readThreadIdFromUrl();
+      setThreadId(urlThreadId || generateUuid());
 
       try {
         const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) as ThemeMode | null;
@@ -139,13 +164,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const savedSidebar = localStorage.getItem(SIDEBAR_STORAGE_KEY);
         if (savedSidebar === "true") {
           setSidebarCollapsedState(true);
-        }
-        const savedThreads = localStorage.getItem(THREADS_STORAGE_KEY);
-        if (savedThreads) {
-          const parsed = JSON.parse(savedThreads) as ChatThread[];
-          if (Array.isArray(parsed)) {
-            setThreads(parsed);
-          }
         }
       } catch {
         // Ignore storage errors (private browsing, quota, malformed JSON).
@@ -172,7 +190,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [theme]);
 
-  // Load public backend health, and fetch protected models once authenticated.
+  const refreshThreads = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const rows = await fetchThreads();
+      setThreads(
+        rows.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updated_at }))
+      );
+    } catch {
+      // Ignore transient errors so chat UI remains usable.
+    }
+  }, [isAuthenticated]);
+
+  // Load public backend health, models, and persisted threads once authenticated.
   useEffect(() => {
     let cancelled = false;
     async function init() {
@@ -184,9 +214,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setQdrantCollection(health.qdrant_collection);
         setConfigError(null);
 
-        if (!isAuthenticated) return;
+        if (!isAuthenticated) {
+          setThreads([]);
+          return;
+        }
 
-        const modelData = await fetchModels();
+        const [modelData, savedThreads] = await Promise.all([
+          fetchModels(),
+          fetchThreads().catch(() => []),
+        ]);
         if (cancelled) return;
         setModels(modelData.models);
         setThinkingLevels(modelData.thinking_levels);
@@ -196,6 +232,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setThinkingLevel(
           defaultSpec?.supports_thinking ? (defaultSpec.default_thinking_level ?? "high") : null
         );
+        setThreads(
+          savedThreads.map((r) => ({ id: r.id, title: r.title, updatedAt: r.updated_at }))
+        );
+
+        const urlThreadId = readThreadIdFromUrl();
+        if (urlThreadId) {
+          try {
+            const detail = await fetchThreadDetail(urlThreadId);
+            if (cancelled) return;
+            setThreadId(detail.id);
+            setMessagesState(detail.messages);
+            setFirstTurn(detail.messages.length === 0);
+          } catch {
+            if (cancelled) return;
+            setThreadId(generateUuid());
+            setMessagesState([]);
+            setFirstTurn(true);
+            syncThreadIdToUrl(null);
+          }
+        }
       } catch (err) {
         if (cancelled) return;
         setApiOnline(false);
@@ -217,6 +273,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           typeof action === "function" ? action(prevMessages) : action;
 
         if (threadId && nextMessages.length > 0) {
+          syncThreadIdToUrl(threadId);
           setThreads((prevThreads) => {
             const existing = prevThreads.find((t) => t.id === threadId);
             const updatedThread: ChatThread = {
@@ -226,26 +283,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
                   ? existing.title
                   : deriveThreadTitle(nextMessages),
               updatedAt: Date.now(),
-              messages: nextMessages,
-              firstTurn,
             };
-            const nextThreads = [
+            return [
               updatedThread,
               ...prevThreads.filter((t) => t.id !== threadId),
-            ].slice(0, 30);
-            try {
-              localStorage.setItem(THREADS_STORAGE_KEY, JSON.stringify(nextThreads));
-            } catch {
-              // Ignore storage errors.
-            }
-            return nextThreads;
+            ].slice(0, 50);
           });
         }
 
         return nextMessages;
       });
     },
-    [threadId, firstTurn]
+    [threadId]
   );
 
   const setTheme = useCallback((mode: ThemeMode) => {
@@ -292,39 +341,42 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setThreadId(generateUuid());
     setFirstTurn(true);
     setMobileSidebarOpen(false);
+    syncThreadIdToUrl(null);
   }, []);
 
   const selectThread = useCallback(
     (id: string) => {
       if (isStreaming) return;
-      const found = threads.find((t) => t.id === id);
-      if (!found) return;
-      setThreadId(found.id);
-      setMessagesState(found.messages);
-      setFirstTurn(found.firstTurn);
       setMobileSidebarOpen(false);
+      void (async () => {
+        try {
+          const detail = await fetchThreadDetail(id);
+          setThreadId(detail.id);
+          setMessagesState(detail.messages);
+          setFirstTurn(detail.messages.length === 0);
+          syncThreadIdToUrl(detail.id);
+        } catch {
+          void refreshThreads();
+        }
+      })();
     },
-    [isStreaming, threads]
+    [isStreaming, refreshThreads]
   );
 
   const deleteThread = useCallback(
     (id: string) => {
-      setThreads((prev) => {
-        const next = prev.filter((t) => t.id !== id);
-        try {
-          localStorage.setItem(THREADS_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // Ignore storage errors.
-        }
-        return next;
-      });
+      setThreads((prev) => prev.filter((t) => t.id !== id));
       if (id === threadId) {
         setMessagesState([]);
         setThreadId(generateUuid());
         setFirstTurn(true);
+        syncThreadIdToUrl(null);
       }
+      void deleteThreadApi(id).catch(() => {
+        void refreshThreads();
+      });
     },
-    [threadId]
+    [threadId, refreshThreads]
   );
 
   const clearAllThreads = useCallback(() => {
@@ -332,12 +384,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setMessagesState([]);
     setThreadId(generateUuid());
     setFirstTurn(true);
-    try {
-      localStorage.removeItem(THREADS_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors.
-    }
-  }, []);
+    syncThreadIdToUrl(null);
+    void clearThreadsApi().catch(() => {
+      void refreshThreads();
+    });
+  }, [refreshThreads]);
 
   const activeSpec = useMemo(
     () => models.find((m) => m.id === selectedModelId),
@@ -358,6 +409,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     messages,
     setMessages,
     threads,
+    refreshThreads,
     selectThread,
     deleteThread,
     clearAllThreads,

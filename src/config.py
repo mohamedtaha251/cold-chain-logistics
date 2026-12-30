@@ -104,6 +104,10 @@ class Settings(BaseSettings):
     langsmith_project: str = Field(default="cold-chain-logistics", validation_alias="LANGSMITH_PROJECT")
     langsmith_endpoint: str | None = Field(default=None, validation_alias="LANGSMITH_ENDPOINT")
     checkpointer_url: SecretStr | None = Field(default=None, validation_alias="CHECKPOINTER_URL")
+    checkpointer_sqlite_path: str = Field(
+        default="data/checkpoints.sqlite3",
+        validation_alias="CHECKPOINTER_SQLITE_PATH",
+    )
 
     # Audit logging
     audit_enabled: bool = Field(default=True, validation_alias="AUDIT_ENABLED")

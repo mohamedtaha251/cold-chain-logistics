@@ -10,6 +10,8 @@ import type {
   MCPServerConfig,
   ModelsResponse,
   SetupStatusResponse,
+  ThreadDetail,
+  ThreadSummary,
 } from "./types";
 
 // Only public backend URL is exposed to the browser; all secrets stay in FastAPI.
@@ -335,4 +337,51 @@ export async function deleteMCPServer(serverName: string): Promise<MCPConfig> {
     throw new ApiError(res.status, await readErrorDetail(res, `Failed to delete MCP server (${res.status})`));
   }
   return res.json();
+}
+
+// ── Persisted Threads API ─────────────────────────────────────────────────
+
+export async function fetchThreads(): Promise<ThreadSummary[]> {
+  const res = await fetch(`${API_BASE_URL}/api/threads`, {
+    cache: "no-store",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Failed to load threads (${res.status})`));
+  }
+  const data = (await res.json()) as { threads: ThreadSummary[] };
+  return data.threads;
+}
+
+export async function fetchThreadDetail(threadId: string): Promise<ThreadDetail> {
+  const res = await fetch(`${API_BASE_URL}/api/threads/${encodeURIComponent(threadId)}`, {
+    cache: "no-store",
+    credentials: "include",
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Failed to load thread (${res.status})`));
+  }
+  return res.json();
+}
+
+export async function deleteThreadApi(threadId: string): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/threads/${encodeURIComponent(threadId)}`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Failed to delete thread (${res.status})`));
+  }
+}
+
+export async function clearThreadsApi(): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/api/threads`, {
+    method: "DELETE",
+    credentials: "include",
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw new ApiError(res.status, await readErrorDetail(res, `Failed to clear threads (${res.status})`));
+  }
 }
